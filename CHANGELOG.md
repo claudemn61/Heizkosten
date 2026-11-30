@@ -1,5 +1,8 @@
 # Änderungsprotokoll
 
+## 2.2.0 – 01.12.2026
+- Grafik nach Wahl: neue Y-Achse «Grundlast und Heizen (kWh)» (Quartal, Jahr)
+
 ## 2.1.0 – 30.11.2026
 - Analyse: «Grundlast (Modell)» in «Durchschnittlicher Verbrauch» – Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage; Quartalstabelle mit Grundlast und Heizen in kWh
 

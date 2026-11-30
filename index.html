@@ -206,8 +206,9 @@ hr{border:0;border-top:1px solid var(--grid);margin:14px 0}
 (()=>{
 'use strict';
 /* ====================== Konstanten ====================== */
-const VERSION='2.1.0', SCHEMA=1, LS_KEY='hkb.data.v1';
+const VERSION='2.2.0', SCHEMA=1, LS_KEY='hkb.data.v1';
 const CHANGELOG=[
+  {v:'2.2.0',d:'01.12.2026',t:['Grafik nach Wahl: neue Y-Achse «Grundlast und Heizen (kWh)» (Quartal, Jahr)']},
   {v:'2.1.0',d:'30.11.2026',t:['Analyse: «Grundlast (Modell)» in Durchschnittlicher Verbrauch – Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage; Quartalstabelle mit Grundlast und Heizen in kWh']},
   {v:'2.0.0',d:'25.11.2026',t:['Analyse: neue Karte «Grafik nach Wahl» – X-Achse Tag, Monat, Quartal oder Jahr; Y-Achse Ø Verbrauch je Tag, Verbrauch (kWh), Heiztage, Heizgradtage, Stromkosten, PV-Produktion oder CHF je Heizgradtag; Zeitraum wählbar, Auswahl wird gemerkt','Geschätzte Werte (Modell/Prognose) erscheinen hell','Jahr: Spalte «Heizgradtage (Σ)» in der Spaltenwahl']},
   {v:'1.2.2',d:'25.11.2026',t:['Jahr: Spaltenwahl um «Ø Temperatur (°C)» je Monat ergänzt (ganz rechts; folgt der Wahl Bellwald/Geschinen)']},
@@ -1072,10 +1073,10 @@ function drawLines(plot,spec,w,hidden){
 /* ====================== Tab: Analyse ====================== */
 /* ====================== Dynamische Grafik (Analyse) ====================== */
 const DC_X={d:'Tag',m:'Monat',q:'Quartal',y:'Jahr'};
-const DC_Y={perday:'Ø Verbrauch je Tag (kWh)',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate (kWh)',kwh:'Verbrauch (kWh, Summe)',kwhpv:'Verbrauch und PV-Produktion (kWh)',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten (CHF)',u:'CHF je Heizgradtag',pv:'PV-Produktion (kWh)'};
-const DC_BASE={perday:'Ø Verbrauch je Tag',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate',kwh:'Verbrauch',kwhpv:'Verbrauch und PV-Produktion',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten',u:'CHF je Heizgradtag',pv:'PV-Produktion'};
-const dcOK=(x,y)=>['pv','u','kwhpv','kwhhgt'].includes(y)?(x==='q'||x==='y'):y==='perday12'?x==='q':true;
-const dcCmpOK=(x,y)=>x!=='d'&&y!=='kwhpv'&&y!=='perday12';
+const DC_Y={perday:'Ø Verbrauch je Tag (kWh)',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate (kWh)',kwh:'Verbrauch (kWh, Summe)',kwhpv:'Verbrauch und PV-Produktion (kWh)',basefit:'Grundlast und Heizen (kWh)',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten (CHF)',u:'CHF je Heizgradtag',pv:'PV-Produktion (kWh)'};
+const DC_BASE={perday:'Ø Verbrauch je Tag',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate',kwh:'Verbrauch',kwhpv:'Verbrauch und PV-Produktion',basefit:'Grundlast und Heizen',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten',u:'CHF je Heizgradtag',pv:'PV-Produktion'};
+const dcOK=(x,y)=>['pv','u','kwhpv','basefit','kwhhgt'].includes(y)?(x==='q'||x==='y'):y==='perday12'?x==='q':true;
+const dcCmpOK=(x,y)=>x!=='d'&&y!=='kwhpv'&&y!=='basefit'&&y!=='perday12';
 function dcLoad(){let o={};try{o=JSON.parse(localStorage.getItem('hkb.dc.v1')||'{}')}catch(e){}
   const d={x:DC_X[o.x]?o.x:'q',y:DC_Y[o.y]?o.y:'kwh',r:o.r||'auto',c:o.c==='1'?'1':'0'};if(!dcOK(d.x,d.y))d.y='kwh';if(!dcCmpOK(d.x,d.y))d.c='0';return d}
 function dcSave(){try{localStorage.setItem('hkb.dc.v1',JSON.stringify(ui.dc))}catch(e){}}
@@ -1140,6 +1141,10 @@ function dcValue(Y,x,bk,ctx){
   if(Y==='kwhhgt'){
     const L=ctx.cq.filter(z=>z.y===bk.y&&(x==='y'||z.q===bk.q)&&z.hg&&z.hg.h>0);
     const h=sum(L,z=>z.hg.h);return{v:h>0?sum(L,z=>z.e)/h:null,est:false}}
+  if(Y==='baseB'||Y==='baseH'){
+    let b=0,h=0,n=0;
+    qs.forEach(([y,q])=>{const xi=qInfo(y,q);if(xi.e==null)return;const g=ctx.mG.a*xi.days;b+=Math.min(g,xi.e);h+=Math.max(0,xi.e-g);n++});
+    return{v:n?(Y==='baseB'?b:h):null,est:false}}
   if(Y==='perday12'){const z=ctx.r12.find(z=>z.x.y===bk.y&&z.x.q===bk.q);return{v:z?z.perDay:null,est:false}}
   return{v:null,est};
 }
@@ -1161,7 +1166,7 @@ function dcCard(){
 }
 function dcMount(){
   const host=$('#cdc');if(!host)return;
-  const d=ui.dc,Y=d.y,cmp=d.c==='1'&&dcCmpOK(d.x,Y),cq=consQuarters(),ctx={cq,r12:rolling12(cq)},td=todayKey();
+  const d=ui.dc,Y=d.y,cmp=d.c==='1'&&dcCmpOK(d.x,Y),cq=consQuarters(),cqH=cq.filter(x=>x.hg),fg=fit2(cqH,x=>x.days,x=>x.hg.h,x=>x.e),ctx={cq,r12:rolling12(cq),mG:fg&&fg.a>0&&fg.b>0?fg:null},td=todayKey();
   const vY=Y==='kwhpv'?'kwh':Y;
   let cats,catTitle,series,type=d.x==='d'?'lines':'columns',hiddenInit=[];
   const mk=(name,color,bks,x,yk)=>{const vs=bks.map(b=>dcValue(yk||Y,x,b,ctx));return{name,color,values:vs.map(z=>z.v),est:vs.map(z=>z.est)}};
@@ -1178,19 +1183,20 @@ function dcMount(){
       if(Y==='u')hiddenInit=[2]}
   }else{
     bks=dcBuckets(d.x,d.r);cats=bks.map(b=>b.cat);
-    series=[mk(Y==='kwhpv'?'Verbrauch':DC_Y[Y].replace(/ \(.*\)$/,''),'var(--s1)',bks,d.x,Y==='kwhpv'?'kwhact':null)];
-    if(Y==='kwhpv')series.push(mk('PV-Produktion','var(--s2)',bks,d.x,'pv'));
+    const two={kwhpv:[['Verbrauch','kwhact','var(--s1)'],['PV-Produktion','pv','var(--s2)']],basefit:[['Grundlast','baseB','var(--s3)'],['Heizen','baseH','var(--s1)']]}[Y];
+    if(Y==='basefit'&&!ctx.mG){host.innerHTML='<p class="muted">Das Grundlast-Modell ist nicht auswertbar (zu wenige Quartale mit Verbrauch und Wetterdaten).</p>';$('#dcNote').textContent='';return}
+    series=two?two.map(([n,k,c])=>mk(n,c,bks,d.x,k)):[mk(DC_Y[Y].replace(/ \(.*\)$/,''),'var(--s1)',bks,d.x,null)];
     catTitle=i=>bks[i].title+(series.length===1&&series[0].est[i]&&series[0].values[i]!=null?' · geschätzt':'');
   }
   const all=[];series.forEach(sr=>sr.values.forEach(v=>v!=null&&all.push(v)));
   if(!all.length){host.innerHTML='<p class="muted">Für diese Auswahl liegen keine Daten vor'+((['kwh','perday','chf','hgt'].includes(Y))&&!Object.keys(WX.t).length?' (Wetterdaten fehlen)':'')+'.</p>';$('#dcNote').textContent='';return}
   const mx=Math.max(0,...all),dec=(Y==='u'||Y==='kwhhgt')?2:(Y==='perday'||Y==='perday12'||(Y==='hgt'&&d.x==='d'))?1:(Y==='chf'&&d.x==='d')?2:0;
-  const fmt=v=>{const t=nf(v,dec);return(({perday:t+' kWh/Tag',perday12:t+' kWh/Tag',kwh:t+' kWh',kwhpv:t+' kWh',kwhhgt:t+' kWh/HGT',d:t+(d.x==='d'?'':' Tage'),hgt:t+' HGT',chf:'CHF '+t,pv:t+' kWh',u:'CHF '+t})[Y]).replace('-','−')};
+  const fmt=v=>{const t=nf(v,dec);return(({perday:t+' kWh/Tag',perday12:t+' kWh/Tag',kwh:t+' kWh',kwhpv:t+' kWh',basefit:t+' kWh',kwhhgt:t+' kWh/HGT',d:t+(d.x==='d'?'':' Tage'),hgt:t+' HGT',chf:'CHF '+t,pv:t+' kWh',u:'CHF '+t})[Y]).replace('-','−')};
   const tick=v=>nf(v,mx<2?2:mx<20?1:0);
   const anyEst=series.some(sr=>sr.est.some((e,i)=>e&&sr.values[i]!=null));
   const sing=series.length===1&&!cmp;
   mountChart(host,{type,cats,catTitle,series,fmt,yTick:tick,yw:46,est:sing?series[0].est:null,hiddenInit,labels:cmp&&d.x==='y'&&false,h:innerWidth>=700?340:270,title:dcTitle(d)});
-  const notes={perday:'Quartal/Jahr: Verbrauch ÷ Kalendertage; Tag/Monat aus dem Modell.',perday12:'Verbrauch der letzten vier abgeschlossenen Quartale ÷ Kalendertage; gleicht die Jahreszeit aus.',kwh:'Quartal/Jahr: erfasster Verbrauch, sonst Schätzung. Tag/Monat: Modell – der Quartalsverbrauch wird nach Heizgradtagen verteilt, Grundlast ohne Heizung erscheint dort nicht einzeln.',kwhpv:'Nur erfasste Werte, ohne Schätzung. Jahr: Summe der erfassten Quartale.',kwhhgt:'Erfasster Verbrauch ÷ Heizgradtage; niedriger = effizienter bzw. weniger Verbrauch bei gleichem Wetter und gleicher Heizart.',d:'Heiztage = Tage auf 21 °C (inkl. geplanter).',hgt:'Aus den Wetterdaten (Bellwald umgerechnet); künftige Tage mit Klimamittel.',chf:'Quartal/Jahr: abgerechnete Kosten, wo vorhanden; sonst Modellschätzung. Tag/Monat sind immer Schätzungen (Heizgradtage × Preis je Heizgradtag). Negative Werte: Gutschrift aus PV-Einspeisung.',pv:'Nur pro Quartal/Jahr erfasst. Jahr: Summe der erfassten Quartale.',u:'Nur für abgerechnete Quartale; Kostenniveau pro Heizgradtag, bereinigt um Wetter, Jahreszeit und Frostschutztage. Jahr = Kosten ÷ Heizgradtage der abgerechneten Quartale.'+(cmp&&d.x==='y'?' Q3 ist ausgeblendet, weil PV-Gutschriften den Wert dort verzerren (Legende antippen zum Einblenden).':'')};
+  const notes={perday:'Quartal/Jahr: Verbrauch ÷ Kalendertage; Tag/Monat aus dem Modell.',perday12:'Verbrauch der letzten vier abgeschlossenen Quartale ÷ Kalendertage; gleicht die Jahreszeit aus.',kwh:'Quartal/Jahr: erfasster Verbrauch, sonst Schätzung. Tag/Monat: Modell – der Quartalsverbrauch wird nach Heizgradtagen verteilt, Grundlast ohne Heizung erscheint dort nicht einzeln.',kwhpv:'Nur erfasste Werte, ohne Schätzung. Jahr: Summe der erfassten Quartale.',basefit:'Erfasster Verbrauch aufgeteilt nach Modell: Grundlast = '+(ctx.mG?nf(ctx.mG.a,1)+' kWh/Tag':'–')+' × Tage (Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage), Heizen = Rest. Jahr: Summe der Quartale mit Verbrauch.',kwhhgt:'Erfasster Verbrauch ÷ Heizgradtage; niedriger = effizienter bzw. weniger Verbrauch bei gleichem Wetter und gleicher Heizart.',d:'Heiztage = Tage auf 21 °C (inkl. geplanter).',hgt:'Aus den Wetterdaten (Bellwald umgerechnet); künftige Tage mit Klimamittel.',chf:'Quartal/Jahr: abgerechnete Kosten, wo vorhanden; sonst Modellschätzung. Tag/Monat sind immer Schätzungen (Heizgradtage × Preis je Heizgradtag). Negative Werte: Gutschrift aus PV-Einspeisung.',pv:'Nur pro Quartal/Jahr erfasst. Jahr: Summe der erfassten Quartale.',u:'Nur für abgerechnete Quartale; Kostenniveau pro Heizgradtag, bereinigt um Wetter, Jahreszeit und Frostschutztage. Jahr = Kosten ÷ Heizgradtage der abgerechneten Quartale.'+(cmp&&d.x==='y'?' Q3 ist ausgeblendet, weil PV-Gutschriften den Wert dort verzerren (Legende antippen zum Einblenden).':'')};
   $('#dcNote').innerHTML=[notes[Y],anyEst&&d.x!=='d'?(sing?'Hell dargestellt = geschätzt bzw. unvollständig (Modell/Prognose).':'Werte enthalten Schätzungen bzw. unvollständige Quartale (Tabelle: «geschätzt»).'):'',d.x==='d'&&anyEst?'Tage ohne Messwert (z. B. nach heute): Klimamittel bzw. Prognose.':''].filter(Boolean).join(' ');
 }
 

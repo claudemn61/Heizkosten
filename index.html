@@ -206,8 +206,9 @@ hr{border:0;border-top:1px solid var(--grid);margin:14px 0}
 (()=>{
 'use strict';
 /* ====================== Konstanten ====================== */
-const VERSION='2.0.0', SCHEMA=1, LS_KEY='hkb.data.v1';
+const VERSION='2.1.0', SCHEMA=1, LS_KEY='hkb.data.v1';
 const CHANGELOG=[
+  {v:'2.1.0',d:'30.11.2026',t:['Analyse: «Grundlast (Modell)» in Durchschnittlicher Verbrauch – Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage; Quartalstabelle mit Grundlast und Heizen in kWh']},
   {v:'2.0.0',d:'25.11.2026',t:['Analyse: neue Karte «Grafik nach Wahl» – X-Achse Tag, Monat, Quartal oder Jahr; Y-Achse Ø Verbrauch je Tag, Verbrauch (kWh), Heiztage, Heizgradtage, Stromkosten, PV-Produktion oder CHF je Heizgradtag; Zeitraum wählbar, Auswahl wird gemerkt','Geschätzte Werte (Modell/Prognose) erscheinen hell','Jahr: Spalte «Heizgradtage (Σ)» in der Spaltenwahl']},
   {v:'1.2.2',d:'25.11.2026',t:['Jahr: Spaltenwahl um «Ø Temperatur (°C)» je Monat ergänzt (ganz rechts; folgt der Wahl Bellwald/Geschinen)']},
   {v:'1.2.1',d:'25.11.2026',t:['Jahr: rechts neben der Heiztage-Summe optional Summe kWh und CHF je Monat (geschätzt); Auswahl über das Listen-Symbol oben rechts in der Karte']},
@@ -1205,17 +1206,19 @@ function renderAnalyse(){
   const mFz=fit2(cqH,x=>x.d21,x=>x.hg.n8a,x=>x.e),mA=mFz||fit2(cq,x=>x.d21,x=>x.d8,x=>x.e);
   const mDays=mFz?'Frostschutztag mit Heizbetrieb':'Frostschutztag';
   const mH=fit2(cqH,x=>x.hg.h21,x=>x.hg.h8,x=>x.e);
+  const mG=fit2(cqH,x=>x.days,x=>x.hg.h,x=>x.e),mGok=mG&&mG.a>0&&mG.b>0;
   const kH=cqH.length?sum(cqH,x=>x.e)/sum(cqH,x=>x.hg.h):null;
   const last12=r12.length?r12[r12.length-1]:null;
   const avgCard=cq.length?fold('avg','Durchschnittlicher Verbrauch',`
     <dl class="kv">
       <dt>Ø je Kalendertag, letzte 12 Monate</dt><dd>${last12?nf(last12.perDay,1)+' kWh <span class="muted small">(bis Q'+last12.x.q+' '+last12.x.y+')</span>':'– <span class="muted small">(4 aufeinanderfolgende Quartale nötig)</span>'}</dd>
       <dt>Heiztag / ${mDays} (Modell)</dt><dd>${mA?nf(mA.a,1)+' kWh / '+nf(mA.b,1)+' kWh <span class="muted small">('+nf(mA.b/mA.a*100,0)+' % eines Heiztags · R² '+nf(mA.r2,2)+' · '+mA.n+' Quartale)</span>':'–'}</dd>
+      <dt>Grundlast (Modell)</dt><dd>${mGok?nf(mG.a,1)+' kWh/Tag <span class="muted small">(≈ '+nf(mG.a*365,0)+' kWh/Jahr · Heizen '+nf(mG.b,2)+' kWh je Heizgradtag · R² '+(mG.r2!=null?nf(mG.r2,2):'–')+' · '+mG.n+' Quartale)</span>':'– <span class="muted small">('+(hasWx?'Modell nicht auswertbar':'Wetterdaten werden geladen …')+')</span>'}</dd>
       <dt>je Heizgradtag (Wetter)</dt><dd>${kH?nf(kH,1)+' kWh <span class="muted small">(R² '+(mH?nf(mH.r2,2):'–')+' · '+cqH.length+' Quartale)</span>':(hasWx?'– <span class="muted small">(zu wenig Wetterdaten)</span>':'– <span class="muted small">(Wetterdaten werden geladen …)</span>')}</dd>
     </dl>
-    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Quartal</th><th>Heiztage</th><th>Frost aktiv</th><th>kWh</th><th>kWh/Tag</th><th>Heizgradtage</th><th>kWh/HGT</th></tr></thead><tbody>${
-      cq.map(x=>`<tr><td>Q${x.q} ${x.y}</td><td>${x.d21}</td><td>${x.hg?nf(x.hg.n8a,0):'–'}</td><td>${nf(x.e,0)}</td><td>${nf(x.perDay,1)}</td><td>${x.hg?nf(x.hg.h,0):'–'}</td><td>${x.hg&&x.hg.h>0?nf(x.e/x.hg.h,2):'–'}</td></tr>`).join('')}</tbody></table></div>
-    <p class="small muted" style="margin:8px 0 0"><b>Ø je Kalendertag</b> über 12 Monate gleicht die Jahreszeit aus. Das <b>Modell</b> schätzt per Ausgleichsrechnung, was ein Heiztag und ein Frostschutztag mit Heizbetrieb (Tagesmittel unter ${nf(frostRun(),1)} °C, im Kalender orange) im Mittel verbrauchen. Frostschutztage ohne Heizbetrieb zählen 0. <b>Frost aktiv</b> = Anzahl dieser Tage im Quartal. <b>Heizgradtage</b>: Heiztag = ${S.settings.heatTemp} − Tagesmittel (nur unter ${S.settings.hgtLimit??15} °C), Frostschutz = ${S.settings.frostTemp} − Tagesmittel; Wetter MeteoSchweiz, Station Ulrichen (1346 m), auf Bellwald umgerechnet (Korrektur in den Einstellungen), Stand ${WX.at?new Date(WX.at).toLocaleDateString('de-CH'):'–'}. Die Umrechnung auf Bellwald ist eine Näherung.</p>`,true):'';
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Quartal</th><th>Heiztage</th><th>Frost aktiv</th><th>kWh</th><th>kWh/Tag</th><th>Heizgradtage</th><th>kWh/HGT</th><th>Grundlast kWh</th><th>Heizen kWh</th></tr></thead><tbody>${
+      cq.map(x=>`<tr><td>Q${x.q} ${x.y}</td><td>${x.d21}</td><td>${x.hg?nf(x.hg.n8a,0):'–'}</td><td>${nf(x.e,0)}</td><td>${nf(x.perDay,1)}</td><td>${x.hg?nf(x.hg.h,0):'–'}</td><td>${x.hg&&x.hg.h>0?nf(x.e/x.hg.h,2):'–'}</td><td>${mGok?nf(mG.a*x.days,0):'–'}</td><td>${mGok&&x.hg?nf(Math.max(0,x.e-mG.a*x.days),0):'–'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small muted" style="margin:8px 0 0"><b>Ø je Kalendertag</b> über 12 Monate gleicht die Jahreszeit aus. Die <b>Grundlast</b> ergibt sich aus der Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage über alle Quartale mit Wetterdaten; «Heizen» ist der Rest über der Grundlast. Das <b>Modell</b> schätzt per Ausgleichsrechnung, was ein Heiztag und ein Frostschutztag mit Heizbetrieb (Tagesmittel unter ${nf(frostRun(),1)} °C, im Kalender orange) im Mittel verbrauchen. Frostschutztage ohne Heizbetrieb zählen 0. <b>Frost aktiv</b> = Anzahl dieser Tage im Quartal. <b>Heizgradtage</b>: Heiztag = ${S.settings.heatTemp} − Tagesmittel (nur unter ${S.settings.hgtLimit??15} °C), Frostschutz = ${S.settings.frostTemp} − Tagesmittel; Wetter MeteoSchweiz, Station Ulrichen (1346 m), auf Bellwald umgerechnet (Korrektur in den Einstellungen), Stand ${WX.at?new Date(WX.at).toLocaleDateString('de-CH'):'–'}. Die Umrechnung auf Bellwald ist eine Näherung.</p>`,true):'';
   const prog=fcs.length?`<div class="card"><h2>Prognose ${now}</h2>${fcs.map(f=>`<p style="margin:4px 0">Q${f.cur.q}: ca. <b>${chf(f.est,0)}</b> <span class="muted small">(${chf(f.lo,0)} – ${chf(f.hi,0)})</span></p>`).join('')}<p class="small muted" style="margin-bottom:0">Schätzung aus den erwarteten Heizgradtagen und dem ø Preis je Heizgradtag desselben Quartals der Vorjahre. Geplante Heiztage (künftig) fliessen ein.</p></div>`:'';
   el.innerHTML=`
   ${dcCard()}

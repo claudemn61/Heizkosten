@@ -1,5 +1,8 @@
 # Änderungsprotokoll
 
+## 2.1.0 – 30.11.2026
+- Analyse: «Grundlast (Modell)» in «Durchschnittlicher Verbrauch» – Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage; Quartalstabelle mit Grundlast und Heizen in kWh
+
 ## 2.0.0 – 25.11.2026
 - Analyse: neue Karte «Grafik nach Wahl» – X-Achse Tag, Monat, Quartal oder Jahr; Y-Achse Ø Verbrauch je Tag, Verbrauch (kWh), Heiztage, Heizgradtage, Stromkosten, PV-Produktion oder CHF je Heizgradtag
 - Zeitraum für Tag und Monat wählbar; Auswahl wird auf dem Gerät gemerkt

@@ -206,8 +206,9 @@ hr{border:0;border-top:1px solid var(--grid);margin:14px 0}
 (()=>{
 'use strict';
 /* ====================== Konstanten ====================== */
-const VERSION='2.2.0', SCHEMA=1, LS_KEY='hkb.data.v1';
+const VERSION='2.2.1', SCHEMA=1, LS_KEY='hkb.data.v1';
 const CHANGELOG=[
+  {v:'2.2.1',d:'01.12.2026',t:['Erfassen/Jahr: Tage ohne Messwert (z. B. gestern, weil MeteoSchweiz verzögert liefert) werden nach dem Klimamittel als «Frostschutz heizt vermutlich» markiert','Wetterdaten werden früher neu geladen, wenn der jüngste Messtag vor gestern liegt']},
   {v:'2.2.0',d:'01.12.2026',t:['Grafik nach Wahl: neue Y-Achse «Grundlast und Heizen (kWh)» (Quartal, Jahr)']},
   {v:'2.1.0',d:'30.11.2026',t:['Analyse: «Grundlast (Modell)» in Durchschnittlicher Verbrauch – Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage; Quartalstabelle mit Grundlast und Heizen in kWh']},
   {v:'2.0.0',d:'25.11.2026',t:['Analyse: neue Karte «Grafik nach Wahl» – X-Achse Tag, Monat, Quartal oder Jahr; Y-Achse Ø Verbrauch je Tag, Verbrauch (kWh), Heiztage, Heizgradtage, Stromkosten, PV-Produktion oder CHF je Heizgradtag; Zeitraum wählbar, Auswahl wird gemerkt','Geschätzte Werte (Modell/Prognose) erscheinen hell','Jahr: Spalte «Heizgradtage (Σ)» in der Spaltenwahl']},
@@ -560,6 +561,10 @@ const wxT=k=>{const T=WX.t[k];return T==null?null:tcT(T)};
 const wxLast=()=>{const ks=Object.keys(WX.t);return ks.length?ks.reduce((a,b)=>a>b?a:b):null};
 /* Heizgradtage je Tagesstatus: Heiztag → (Heiztemp − Tmittel) nur unter der Heizgrenze, Frostschutz → (Frosttemp − Tmittel) */
 const frostRun=()=>S.settings.frostRun??S.settings.frostTemp;
+/* veraltet: älter als 20 h, oder jüngster Messtag liegt vor gestern und der Abruf ist älter als 3 h (MeteoSchweiz liefert die Tageswerte verzögert) */
+const wxStale=()=>wxAge()>20||(wxAge()>3&&(wxLast()||'')<addDays(todayKey(),-1));
+/* Frostschutz heizt vermutlich: Tagesmittel unter der Schwelle; ohne Messwert (Tage bis heute) gilt das Klimamittel */
+const frostMark=k=>{const T=wxT(k);if(T!=null)return T<frostRun();if(k>todayKey())return false;const e=dayEst(k);return !!e&&e.T<frostRun()};
 function hgtDay(k){
   const T=wxT(k);if(T==null)return null;const s=S.settings;
   if(isHeated(k))return T<(s.hgtLimit??15)?Math.max(0,s.heatTemp-T):0;
@@ -688,14 +693,14 @@ function calTap(k){
 }
 function stateLabel(h){return h?`Heiztag · ${S.settings.heatTemp} °C`:`Frostschutz · ${S.settings.frostTemp} °C`}
 function renderErfassen(){
-  if(!ui.wxTry&&wxAge()>20&&navigator.onLine!==false){ui.wxTry=true;wxFetch().then(()=>{if(ui.tab==='erfassen')renderErfassen()}).catch(e=>console.warn('Wetter',e))}
+  if(!ui.wxTry&&wxStale()&&navigator.onLine!==false){ui.wxTry=true;wxFetch().then(()=>{if(ui.tab==='erfassen')renderErfassen()}).catch(e=>console.warn('Wetter',e))}
   const el=$('#v-erfassen'),t=todayKey(),{y,m}=ui.month,th=isHeated(t);
   const first=(new Date(Date.UTC(y,m,1)).getUTCDay()+6)%7;
   let cells=WD.map(w=>`<div class="wd">${w}</div>`).join('')+'<span class="void"></span>'.repeat(first);
   let nH=0,eS=0,pS=0,eN=0,pN=0,nFz=0;const hasWx=Object.keys(WX.t).length>0;
   for(let d=1;d<=dim(y,m);d++){
     const k=key(y,m,d),r=S.days[k],on=r?.h===1; if(on)nH++;
-    const fz=!on&&wxT(k)!=null&&wxT(k)<frostRun();if(fz)nFz++;
+    const fz=!on&&frostMark(k);if(fz)nFz++;
     if(r?.e!=null){eS+=r.e;eN++} if(r?.p!=null){pS+=r.p;pN++}
     cells+=`<button type="button" data-k="${k}" class="${on?'on':''} ${fz?'fz':''} ${k>t?'fut':''} ${k===t?'today':''} ${k===ui.rangeStart?'rs':''}" aria-label="${fmtDate(k)}, ${on?'Heiztag':fz?'Frostschutz, heizt vermutlich':'Frostschutz'}${k>t?' (geplant)':''}">${d}${(r&&(r.e!=null||r.p!=null||r.n))?'<i></i>':''}</button>`;
   }
@@ -821,7 +826,7 @@ function applyRange(){
 /* ====================== Tab: Jahr ====================== */
 function ysel(id,val){const yr=yearRange();return`<div class="ysel"><button data-y="-1" aria-label="Vorjahr" ${val<=yr[0]?'disabled':''}>‹</button><b>${val}</b><button data-y="1" aria-label="Folgejahr" ${val>=yr[yr.length-1]+1?'':''}>›</button></div>`}
 function renderJahr(){
-  if(!ui.wxTry&&wxAge()>20&&navigator.onLine!==false){ui.wxTry=true;wxFetch().then(()=>{if(ui.tab==='jahr')renderJahr()}).catch(e=>console.warn('Wetter',e))}
+  if(!ui.wxTry&&wxStale()&&navigator.onLine!==false){ui.wxTry=true;wxFetch().then(()=>{if(ui.tab==='jahr')renderJahr()}).catch(e=>console.warn('Wetter',e))}
   const hasWx=Object.keys(WX.t).length>0;let nFz=0;
   const tal=S.settings.jahrTemp==='tal',dT=k=>tal?(WX.t[k]??null):wxT(k),dName=tal?'Tal (Ulrichen ≈ Geschinen)':'Bellwald geschätzt';
   const el=$('#v-jahr'),y=ui.jy,t=todayKey(),yi=yInfo(y);
@@ -833,7 +838,7 @@ function renderJahr(){
     grid+=`<span class="hm${g}">${MON[m]}</span>`;
     for(let d=1;d<=31;d++){
       if(d>dim(y,m)){grid+=`<span class="hc void${g}"></span>`;continue}
-      const k=key(y,m,d),on=isHeated(k),fz=!on&&wxT(k)!=null&&wxT(k)<frostRun();if(fz)nFz++;
+      const k=key(y,m,d),on=isHeated(k),fz=!on&&frostMark(k);if(fz)nFz++;
       grid+=`<button class="hc${on?' on':fz?' fz':''}${k>t?' fut':''}${g}" data-k="${k}" aria-label="${fmtDate(k)}, ${on?'Heiztag':fz?'Frostschutz, heizt vermutlich':'Frostschutz'}${dT(k)!=null?', '+dT(k).toFixed(1)+' °C':''}" title="${dT(k)!=null?dT(k).toFixed(1)+' °C ('+dName+'; '+(tal?'Bellwald geschätzt '+wxT(k).toFixed(1):'Ulrichen '+WX.t[k].toFixed(1))+' °C)':''}">${dT(k)!=null?`<span class="tmp">${String(Math.round(dT(k))).replace('-','−')}°</span>`:''}</button>`;
     }
     const pe=cols.some(c=>c==='kwh'||c==='chf'||c==='g')&&hasWx?periodEst(key(y,m,1),key(y,m,dim(y,m))):null,pv=(v,no)=>(!pe||pe.noWx||(no&&!v))?'–':nf(v,0);
@@ -922,7 +927,7 @@ function qCard(x){
    </dl></div>`;
 }
 function renderKosten(){
-  if(!ui.wxTry&&wxAge()>20&&navigator.onLine!==false){ui.wxTry=true;wxFetch().then(()=>{if(ui.tab==='kosten')renderKosten()}).catch(e=>console.warn('Wetter',e))}
+  if(!ui.wxTry&&wxStale()&&navigator.onLine!==false){ui.wxTry=true;wxFetch().then(()=>{if(ui.tab==='kosten')renderKosten()}).catch(e=>console.warn('Wetter',e))}
   const el=$('#v-kosten'),y=ui.ky,yi=yInfo(y);
   const fc=[1,2,3,4].map(q=>forecast(y,q)).filter(Boolean);
   el.innerHTML=`${ysel('ky',y)}
@@ -1235,7 +1240,7 @@ function renderAnalyse(){
   ${prog}
 `;
   dcMount();
-  if(!ui.wxTry&&wxAge()>20&&navigator.onLine!==false){ui.wxTry=true;wxFetch().then(()=>{if(ui.tab==='analyse')renderAnalyse()}).catch(e=>console.warn('Wetter',e))}
+  if(!ui.wxTry&&wxStale()&&navigator.onLine!==false){ui.wxTry=true;wxFetch().then(()=>{if(ui.tab==='analyse')renderAnalyse()}).catch(e=>console.warn('Wetter',e))}
 }
 
 /* ====================== Import / Export ====================== */

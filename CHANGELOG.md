@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 2.2.1 – 01.12.2026
+- Erfassen/Jahr: Tage ohne Messwert (z. B. gestern, weil MeteoSchweiz verzögert liefert) werden nach dem Klimamittel als «Frostschutz heizt vermutlich» markiert
+- Wetterdaten werden früher neu geladen, wenn der jüngste Messtag vor gestern liegt
+
 ## 2.2.0 – 01.12.2026
 - Grafik nach Wahl: neue Y-Achse «Grundlast und Heizen (kWh)» (Quartal, Jahr)
 

@@ -201,13 +201,15 @@ hr{border:0;border-top:1px solid var(--grid);margin:14px 0}
 <div id="toast" hidden></div>
 <input type="file" id="fileJson" accept=".json,application/json" hidden>
 <input type="file" id="fileCsv" accept=".csv,.txt,text/csv,text/plain" hidden>
+<input type="file" id="fileMeter" accept=".csv,.txt,text/csv,text/plain" multiple hidden>
 
 <script>
 (()=>{
 'use strict';
 /* ====================== Konstanten ====================== */
-const VERSION='2.3.0', SCHEMA=1, LS_KEY='hkb.data.v1';
+const VERSION='2.4.0', SCHEMA=1, LS_KEY='hkb.data.v1';
 const CHANGELOG=[
+  {v:'2.4.0',d:'17.12.2026',t:['Zählerdaten: Import der 15-Minuten-CSV des Netzbetreibers (Bezug und Einspeisung, mehrere Dateien auf einmal) unter Daten; gespeichert werden Tageswerte (Bezug, Einspeisung, Spitzenleistung, Stunden über 1 kW, Nachtbezug) und mit den anderen Daten synchronisiert','Analyse: Karte «Zähler-Abgleich» – Heiztage und Frostschutztage gegen den gemessenen Bezug, Quartale gegen die Rechnung, Grundlast, Aufheizzuschlag, beste Schwelle für «Frostschutz heizt»','Grafik nach Wahl: neue Y-Achsen Bezug, Einspeisung, Bezug und Einspeisung sowie Ø Bezug je Heiz- und Frostschutztag (Zähler)','Tag-Dialog zeigt die Zählerwerte des Tages']},
   {v:'2.3.0',d:'17.12.2026',t:['Kosten: pro Quartal «Elektrizität Kosten» und «Einnahmen Produktion» getrennt erfassen; die Summe (Stromkosten) wird daraus berechnet','Kosten: Jahrestotal zeigt Kosten, Einnahmen und Summe getrennt','CSV-Export mit den neuen Spalten']},
   {v:'2.2.1',d:'01.12.2026',t:['Erfassen/Jahr: Tage ohne Messwert (z. B. gestern, weil MeteoSchweiz verzögert liefert) werden nach dem Klimamittel als «Frostschutz heizt vermutlich» markiert','Wetterdaten werden früher neu geladen, wenn der jüngste Messtag vor gestern liegt']},
   {v:'2.2.0',d:'01.12.2026',t:['Grafik nach Wahl: neue Y-Achse «Grundlast und Heizen (kWh)» (Quartal, Jahr)']},
@@ -260,8 +262,8 @@ function toNum(s){ if(s==null) return null; s=String(s).trim().replace(/[’'\s�
 let toastT; function toast(msg,undo){const t=$('#toast');t.textContent=msg;if(undo){const b=document.createElement('button');b.type='button';b.className='tundo';b.textContent='Rückgängig';b.onclick=()=>{undo();t.hidden=true};t.append(b)}t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo?6000:2600)}
 
 /* ====================== Daten ====================== */
-const defaults=()=>({schema:SCHEMA,settings:DEFAULT_SETTINGS(),days:{},quarters:{},meta:{created:new Date().toISOString(),lastBackup:null,modified:null}});
-function migrate(o){const d=defaults();return{...d,...o,settings:{...d.settings,...(o.settings||{})},days:o.days||{},quarters:o.quarters||{},meta:{...d.meta,...(o.meta||{})},schema:SCHEMA}}
+const defaults=()=>({schema:SCHEMA,settings:DEFAULT_SETTINGS(),days:{},quarters:{},meter:{},meta:{created:new Date().toISOString(),lastBackup:null,modified:null}});
+function migrate(o){const d=defaults();return{...d,...o,settings:{...d.settings,...(o.settings||{})},days:o.days||{},quarters:o.quarters||{},meter:o.meter||{},meta:{...d.meta,...(o.meta||{})},schema:SCHEMA}}
 function load(){try{const r=localStorage.getItem(LS_KEY);if(r)return migrate(JSON.parse(r))}catch(e){console.warn(e)}return defaults()}
 let S=load();
 function applyTheme(){const t=S.settings.theme||'auto';if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t;
@@ -280,6 +282,7 @@ function syncIds(){
   const m={};
   for(const k in S.days)m['d:'+k]=recSig(S.days[k]);
   for(const k in S.quarters)m['q:'+k]=recSig(S.quarters[k]);
+  for(const k in S.meter)m['m:'+k]=recSig(S.meter[k]);
   for(const k of SYNC_SET)if(S.settings[k]!==undefined)m['s:'+k]=sj(S.settings[k]);
   return m;
 }
@@ -288,41 +291,41 @@ function syncStamp(){
   if(!M.snap){M.snap=cur;M.st={};M.del={};return}
   M.st=M.st||{};M.del=M.del||{};const now=Date.now();
   for(const id in cur)if(M.snap[id]!==cur[id]){
-    const k=id.slice(2);if(id[0]==='d')S.days[k].u=now;else if(id[0]==='q')S.quarters[k].u=now;else M.st[k]=now;
+    const k=id.slice(2);if(id[0]==='d')S.days[k].u=now;else if(id[0]==='q')S.quarters[k].u=now;else if(id[0]==='m')S.meter[k].u=now;else M.st[k]=now;
     M.snap[id]=cur[id];delete M.del[id]}
   for(const id in M.snap)if(!(id in cur)){M.del[id]=now;delete M.snap[id]}
 }
 function syncDoc(){
   const M=S.meta,st={};for(const k of SYNC_SET)if(S.settings[k]!==undefined)st[k]={v:S.settings[k],u:M.st?.[k]||0};
-  return{updated:new Date().toISOString(),days:S.days,quarters:S.quarters,settings:st,del:M.del||{}};
+  return{updated:new Date().toISOString(),days:S.days,quarters:S.quarters,meter:S.meter||{},settings:st,del:M.del||{}};
 }
 function syStr(d){
   const blk=o=>'{\n'+Object.keys(o).sort().map(k=>sj(k)+':'+sj(o[k])).join(',\n')+'\n}';
-  return '{\n"app":"heizkosten-bellwald",\n"v":2,\n"updated":'+sj(d.updated)+',\n"days":'+blk(d.days)+',\n"quarters":'+blk(d.quarters)+',\n"settings":'+blk(d.settings)+',\n"del":'+blk(d.del)+'\n}\n';
+  return '{\n"app":"heizkosten-bellwald",\n"v":2,\n"updated":'+sj(d.updated)+',\n"days":'+blk(d.days)+',\n"quarters":'+blk(d.quarters)+(Object.keys(d.meter||{}).length?',\n"meter":'+blk(d.meter):'')+',\n"settings":'+blk(d.settings)+',\n"del":'+blk(d.del)+'\n}\n';
 }
 /* Remote-Stand in lokalen Stand einarbeiten. Je Eintrag gewinnt die neuere Änderung (bei Gleichstand mit anderem Inhalt: Cloud). */
 function syncMerge(R){
   const M=S.meta;M.st=M.st||{};M.del=M.del||{};
-  const rd=R.days||{},rq=R.quarters||{},rs=R.settings||{},rdel=R.del||{};
+  const rd=R.days||{},rq=R.quarters||{},rm=R.meter||{},rs=R.settings||{},rdel=R.del||{};
   const ids=new Set([...Object.keys(syncIds()),...Object.keys(M.del),...Object.keys(rdel)]);
-  Object.keys(rd).forEach(k=>ids.add('d:'+k));Object.keys(rq).forEach(k=>ids.add('q:'+k));
+  Object.keys(rd).forEach(k=>ids.add('d:'+k));Object.keys(rq).forEach(k=>ids.add('q:'+k));Object.keys(rm).forEach(k=>ids.add('m:'+k));
   Object.keys(rs).forEach(k=>{if(SYNC_SET.includes(k))ids.add('s:'+k)});
   let changed=false,stale=false;
   for(const id of ids){
     const t=id[0],k=id.slice(2);
-    const L=t==='d'?S.days[k]:t==='q'?S.quarters[k]:(S.settings[k]!==undefined?{v:S.settings[k],u:M.st[k]||0}:undefined);
-    const Rr=t==='d'?rd[k]:t==='q'?rq[k]:rs[k];
+    const L=t==='d'?S.days[k]:t==='q'?S.quarters[k]:t==='m'?S.meter[k]:(S.settings[k]!==undefined?{v:S.settings[k],u:M.st[k]||0}:undefined);
+    const Rr=t==='d'?rd[k]:t==='q'?rq[k]:t==='m'?rm[k]:rs[k];
     if(!L&&!Rr){if((M.del[id]??-1)>(rdel[id]??-1))stale=true;else if((M.del[id]??-1)<(rdel[id]??-1)){M.del[id]=rdel[id];changed=true}continue}
     const lt=L?(L.u||0):(M.del[id]??-1),rt=Rr?(Rr.u||0):(rdel[id]??-1);
     const same=L&&Rr&&(t==='s'?sj(L.v)===sj(Rr.v):recSig(L)===recSig(Rr));
-    const setU=u=>{if(t==='d')S.days[k].u=u;else if(t==='q')S.quarters[k].u=u;else M.st[k]=u};
+    const setU=u=>{if(t==='d')S.days[k].u=u;else if(t==='q')S.quarters[k].u=u;else if(t==='m')S.meter[k].u=u;else M.st[k]=u};
     if(same){if(rt>lt){setU(rt);changed=true}else if(lt>rt)stale=true;continue}
     if(rt>=lt){
       if(Rr){
-        if(t==='d')S.days[k]={...Rr};else if(t==='q')S.quarters[k]={...Rr};else{S.settings[k]=Rr.v;M.st[k]=Rr.u||0}
+        if(t==='d')S.days[k]={...Rr};else if(t==='q')S.quarters[k]={...Rr};else if(t==='m')S.meter[k]={...Rr};else{S.settings[k]=Rr.v;M.st[k]=Rr.u||0}
         M.snap[id]=t==='s'?sj(Rr.v):recSig(Rr);delete M.del[id];
       }else{
-        if(t==='d')delete S.days[k];else if(t==='q')delete S.quarters[k];
+        if(t==='d')delete S.days[k];else if(t==='q')delete S.quarters[k];else if(t==='m')delete S.meter[k];
         delete M.snap[id];M.del[id]=rdel[id];
       }
       changed=true;
@@ -331,9 +334,10 @@ function syncMerge(R){
   return{changed,stale};
 }
 function syApplyRemote(R){
-  const M=S.meta;S.days={};S.quarters={};
+  const M=S.meta;S.days={};S.quarters={};S.meter={};
   for(const k in R.days||{})S.days[k]={...R.days[k]};
   for(const k in R.quarters||{})S.quarters[k]={...R.quarters[k]};
+  for(const k in R.meter||{})S.meter[k]={...R.meter[k]};
   M.st={};for(const k of SYNC_SET){const e=R.settings?.[k];if(e&&e.v!==undefined){S.settings[k]=e.v;M.st[k]=e.u||0}}
   M.del={...(R.del||{})};M.snap=syncIds();syLocalSave();
 }
@@ -781,6 +785,7 @@ function openDay(k){
     <button type="button" data-h="0" aria-pressed="${!h}">Frostschutz · ${S.settings.frostTemp} °C</button>
   </div>
   <p class="small muted" id="dEst" style="margin:8px 0 10px">${dayEstText(k)}</p>
+  ${(()=>{const m=S.meter[k];return m&&m.nb!=null?`<p class="small" style="margin:-4px 0 10px"><b>Zähler:</b> Bezug ${nf(m.b,1)} kWh${m.a!=null?' · Einspeisung '+nf(m.a,1)+' kWh':''} · ${nf(m.t??0,1)} Std über 1 kW · Spitze ${nf(m.x??0,1)} kW${mFull(m)?'':' <span class="muted">(Tag unvollständig)</span>'}</p>`:''})()}
   <div class="two" ${dtl()?'':'hidden'}>
     <label class="f">Verbrauch (kWh)<input type="text" inputmode="decimal" id="fE" value="${vals(r.e)}" placeholder="z. B. 38,5"></label>
     <label class="f">PV-Produktion (kWh)<input type="text" inputmode="decimal" id="fP" value="${vals(r.p)}" placeholder="z. B. 12,0"></label>
@@ -895,6 +900,7 @@ $('#v-jahr').addEventListener('change',e=>{const t=e.target;
   if(t.dataset.col){const cur=new Set(S.settings.jahrCols||['d']);t.checked?cur.add(t.dataset.col):cur.delete(t.dataset.col);if(!cur.size){cur.add(t.dataset.col);toast('Mindestens eine Spalte bleibt sichtbar')}S.settings.jahrCols=['d','g','kwh','chf','t'].filter(c=>cur.has(c));save();renderJahr();return}
  if(!t.dataset.pz||!/^\d{4}-\d\d-\d\d$/.test(t.value))return;ui[t.dataset.pz]=t.value;renderJahr()});
 
+$('#v-analyse').addEventListener('click',e=>{const r=e.target.closest('tr[data-md]');if(r)openDay(r.dataset.md);const f=e.target.closest('button[data-fm]');if(f){S.settings.frostRun=+f.dataset.fm;save();toast(`Schwelle ${nf(S.settings.frostRun,1)} °C übernommen`);renderAnalyse()}});
 $('#v-analyse').addEventListener('toggle',e=>{const t=e.target;if(t.dataset&&t.dataset.fold){(ui.fold=ui.fold||{})[t.dataset.fold]=t.open}},true);
 $('#v-analyse').addEventListener('change',e=>{const t=e.target,k=t.dataset.dc;if(!k)return;
   const d=ui.dc||(ui.dc=dcLoad());d[k]=t.value;
@@ -1084,12 +1090,175 @@ function drawLines(plot,spec,w,hidden){
 }
 
 /* ====================== Tab: Analyse ====================== */
+/* ====================== Zählerdaten (15-Minuten-CSV des Netzbetreibers) ======================
+   Pro Tag werden gespeichert: b = Bezug (kWh), nb = Anzahl Viertelstunden, x = Spitze (kW), t = Stunden über 1 kW,
+   w = Bezug in der Nacht 0–6 Uhr (kWh), a = Einspeisung (kWh), na = Anzahl Viertelstunden. Die Rohwerte bleiben in der CSV. */
+const METER_FULL=92;                                        // 96 Viertelstunden, bei Zeitumstellung 92 oder 100
+const meterThr=()=>S.settings.meterHeat??20;                // ab so viel Bezug (kWh/Tag) gilt ein Tag als geheizt
+const hasMeter=()=>Object.keys(S.meter||{}).length>0;
+const mFull=r=>!!r&&(r.nb||0)>=METER_FULL;
+const r2=v=>Math.round(v*100)/100;
+function meterParse(text){
+  const rows=parseCSV(text);if(rows.length<2)return{err:'Keine Daten erkannt'};
+  const head=rows[0].map(h=>String(h).trim().toLowerCase());
+  const ci=re=>head.findIndex(h=>re.test(h));
+  const iT=ci(/zeitstempel|timestamp/)>=0?ci(/zeitstempel|timestamp/):ci(/^zeit(?!reihe)/),iV=ci(/^wert|^value/),iU=ci(/einheit|unit/),iY=ci(/zeitreihentyp|^typ/),iO=ci(/obis/);
+  if(iT<0||iV<0)return{err:'Spalten «Zeitstempel» und «Wert» nicht gefunden'};
+  const ser={b:{ts:[],v:[]},a:{ts:[],v:[]}};let skipped=0,unit='';
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i],tag=((iO>=0?r[iO]:'')+' '+(iY>=0?r[iY]:'')).toLowerCase();
+    const s=/1\.29\.0|1\.8\.0|bezug|verbrauch/.test(tag)?'b':/2\.29\.0|2\.8\.0|abgabe|einspeis|lieferung/.test(tag)?'a':null;
+    const tx=String(r[iT]||'').trim();let m,ts=null;
+    if(m=tx.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})[ T]+(\d{1,2}):(\d{2})/))ts=Date.UTC(+m[3],+m[2]-1,+m[1],+m[4],+m[5])/6e4;
+    else if(m=tx.match(/^(\d{4})-(\d{2})-(\d{2})[ T]+(\d{1,2}):(\d{2})/))ts=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])/6e4;
+    const v=toNum(r[iV]);
+    if(!s||ts==null||v==null||Number.isNaN(v)){skipped++;continue}
+    ser[s].ts.push(ts);ser[s].v.push(v);if(!unit&&iU>=0)unit=String(r[iU]||'').trim().toLowerCase();
+  }
+  const out={days:{},dt:{},skipped,rows:ser.b.ts.length+ser.a.ts.length};
+  for(const s of['b','a']){
+    const S_=ser[s];if(!S_.ts.length)continue;
+    // Intervall: häufigster positiver Abstand benachbarter Zeilen (Standard 15 Minuten)
+    const cnt={};for(let i=1;i<Math.min(S_.ts.length,400);i++){const d=S_.ts[i]-S_.ts[i-1];if(d>0&&d<=60)cnt[d]=(cnt[d]||0)+1}
+    const dt=+(Object.entries(cnt).sort((x,y)=>y[1]-x[1])[0]?.[0]||15);out.dt[s]=dt;
+    let mn=Infinity;for(const t of S_.ts)if(t<mn)mn=t;
+    const shift=(mn%1440===0)?0:dt;                          // Zeitstempel = Ende (Standard) oder Beginn des Intervalls
+    const hrs=dt/60,isE=/^k?wh$/.test(unit);
+    for(let i=0;i<S_.ts.length;i++){
+      const st=S_.ts[i]-shift,day=Math.floor(st/1440),mod=st-day*1440,dd=new Date(day*864e5);
+      const k=key(dd.getUTCFullYear(),dd.getUTCMonth(),dd.getUTCDate());
+      let kw,e;const v=S_.v[i];
+      if(unit==='kwh'){e=v;kw=v/hrs}else if(unit==='wh'){e=v/1000;kw=e/hrs}else if(unit==='w'){kw=v/1000;e=kw*hrs}else{kw=v;e=v*hrs}
+      const o=(out.days[k]||(out.days[k]={}))[s]||(out.days[k][s]={n:0,e:0,pk:0,hh:0,nt:0});
+      o.n++;o.e+=e;if(kw>o.pk)o.pk=kw;if(kw>1)o.hh+=hrs;if(mod<360)o.nt+=e;
+    }
+  }
+  return out;
+}
+function meterApply(parsed){
+  let added=0,updated=0,kept=0;
+  for(const k in parsed.days){
+    const p=parsed.days[k],old=S.meter[k],rec={...(old||{})};let ch=false;
+    if(p.b&&(rec.nb==null||p.b.n>=rec.nb)){const n={b:r2(p.b.e),nb:p.b.n,x:r2(p.b.pk),t:r2(p.b.hh),w:r2(p.b.nt)};for(const f in n)if(rec[f]!==n[f]){rec[f]=n[f];ch=true}}
+    else if(p.b)kept++;
+    if(p.a&&(rec.na==null||p.a.n>=rec.na)){const n={a:r2(p.a.e),na:p.a.n};for(const f in n)if(rec[f]!==n[f]){rec[f]=n[f];ch=true}}
+    else if(p.a)kept++;
+    if(ch){S.meter[k]=rec;old?updated++:added++}
+  }
+  return{added,updated,kept};
+}
+function meterCsvText(){
+  const lines=['Datum;Bezug_kWh;Einspeisung_kWh;Spitze_kW;Stunden_ueber_1kW;Nacht_0-6_kWh;Intervalle_Bezug;Intervalle_Einspeisung'];
+  Object.keys(S.meter).sort().forEach(k=>{const r=S.meter[k];lines.push([fmtDate(k),r.b??'',r.a??'',r.x??'',r.t??'',r.w??'',r.nb??'',r.na??''].map(csvCell).join(';'))});
+  return '﻿'+lines.join('\r\n');
+}
+function meterSummary(){
+  const ks=Object.keys(S.meter).sort();if(!ks.length)return null;
+  let gaps=[],miss=0,inc=0,k=ks[0];const last=ks[ks.length-1];
+  for(let g=0;k<=last&&g<4000;g++,k=addDays(k,1)){
+    const r=S.meter[k];
+    if(!r||r.nb==null){miss++;const l=gaps[gaps.length-1];if(l&&addDays(l[1],1)===k)l[1]=k;else gaps.push([k,k])}
+    else if(!mFull(r))inc++;
+  }
+  return{n:ks.length,first:ks[0],last,gaps,miss,inc};
+}
+function linreg(xs,ys){
+  const n=xs.length;if(n<3)return null;
+  const mx=sum(xs)/n,my=sum(ys)/n;let sxx=0,sxy=0,syy=0;
+  for(let i=0;i<n;i++){sxx+=(xs[i]-mx)**2;sxy+=(xs[i]-mx)*(ys[i]-my);syy+=(ys[i]-my)**2}
+  if(sxx<=0)return null;const b=sxy/sxx,a=my-b*mx;
+  return{a,b,r2:syy>0?1-(syy-b*sxy)/syy:null,n};
+}
+const medianOf=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+function meterAnalysis(){
+  const td=todayKey(),thr=meterThr(),ks=Object.keys(S.meter).filter(k=>S.meter[k].nb!=null&&k<=td).sort();
+  const rows=[],A=[],B=[];let agree=0;
+  ks.forEach(k=>{
+    const r=S.meter[k],full=mFull(r),mark=S.days[k]?(S.days[k].h===1?'h':'f'):'-',heat=r.b>=thr;
+    const row={k,r,mark,heat,full};rows.push(row);
+    if(mark==='h'&&!heat&&full)A.push(row);
+    else if(mark!=='h'&&heat)B.push(row);
+    else agree++;
+  });
+  // Kennwerte nach Eintrag (nur vollständige Tage)
+  const full=rows.filter(x=>x.full);
+  const stat=a=>a.length?{n:a.length,m:sum(a)/a.length,lo:Math.min(...a),hi:Math.max(...a),med:medianOf(a)}:null;
+  const hv=full.filter(x=>x.mark==='h').map(x=>x.r.b),fv=full.filter(x=>x.mark!=='h').map(x=>x.r.b);
+  // Grundlast und Heiztag nach Quartal des Jahres
+  const byQ=[1,2,3,4].map(q=>{
+    const inQ=full.filter(x=>Math.floor((+x.k.slice(5,7)-1)/3)+1===q);
+    const base=inQ.filter(x=>!x.heat).map(x=>x.r.b),hh=inQ.filter(x=>x.mark==='h'&&x.heat).map(x=>x.r.b);
+    return{q,base:stat(base),heat:stat(hh)}});
+  // Heizperioden: Aufheizzuschlag und Verbrauch je Heizgradtag
+  const streaks=[];let cur=[];
+  const flush=()=>{if(cur.length)streaks.push(cur);cur=[]};
+  rows.forEach(x=>{
+    const isH=x.mark==='h'&&x.full;
+    if(isH&&cur.length&&addDays(cur[cur.length-1].k,1)===x.k)cur.push(x);
+    else{flush();if(isH)cur.push(x)}
+  });
+  flush();
+  const ex=[];streaks.forEach(s=>{if(s.length>=4){const mid=s.slice(1,-1).map(x=>x.r.b),ref=medianOf(mid);if(ref!=null)ex.push(s[0].r.b-ref)}});
+  const xs=[],ys=[];
+  streaks.forEach(s=>{if(s.length>=3)s.slice(1,-1).forEach(x=>{const T=wxT(x.k);if(T==null)return;xs.push(T<(S.settings.hgtLimit??15)?Math.max(0,S.settings.heatTemp-T):0);ys.push(x.r.b)})});
+  const reg=linreg(xs,ys);
+  // Schwelle «Frostschutz heizt»: Tagesmittel (Bellwald), bei dem die Einträge «Frostschutz» am besten zum gemessenen Heizbetrieb passen
+  let fr=null;{const L=rows.filter(x=>x.mark!=='h'&&x.full&&wxT(x.k)!=null);
+    if(L.length>=30){let best=null;for(let t=0;t<=12.01;t+=0.5){const ok=L.filter(x=>x.heat===(wxT(x.k)<t)).length;if(!best||ok>best.ok)best={t,ok}}
+      fr={t:best.t,acc:best.ok/L.length,n:L.length}}}
+  return{rows,A,B,fr,agree,n:rows.length,heatS:stat(hv),frostS:stat(fv),byQ,warm:ex.length?{n:ex.length,m:sum(ex)/ex.length,streaks:streaks.length}:null,reg,thr};
+}
+function meterQuarters(){
+  const out=[];
+  yearRange().forEach(y=>[1,2,3,4].forEach(q=>{
+    const m0=(q-1)*3,a=key(y,m0,1),b=key(y,m0+2,dim(y,m0+2));let days=0,n=0,sb=0,sa=0,na=0;
+    for(let k=a;k<=b;k=addDays(k,1)){days++;const r=S.meter[k];if(r?.b!=null){n++;sb+=r.b}if(r?.a!=null){na++;sa+=r.a}}
+    if(!n&&!na)return;
+    const rec=S.quarters[`${y}-Q${q}`]||{};
+    out.push({y,q,days,n,na,sb,sa,e:rec.e??null,p:rec.p??null});
+  }));
+  return out;
+}
+function meterCard(){
+  if(!hasMeter())return '';
+  const sm=meterSummary(),an=meterAnalysis(),mq=meterQuarters(),thr=an.thr;
+  const dd=x=>x==null?'–':nf(x,1);
+  const lab={h:'Heiztag',f:'Frostschutz','-':'Frostschutz'};
+  const rowT=(x,why)=>`<tr data-md="${x.k}" style="cursor:pointer"><td>${fmtDate(x.k).slice(0,6)+x.k.slice(2,4)}</td><td>${lab[x.mark]}</td><td>${nf(x.r.b,1)}</td><td>${x.r.t!=null?nf(x.r.t,1):'–'}</td><td>${why}</td></tr>`;
+  const tbl=(L,why,lim)=>L.length?`<div class="scroll"><table><thead><tr><th>Tag</th><th>Eintrag</th><th>Bezug kWh</th><th>Std &gt; 1 kW</th><th>Befund</th></tr></thead><tbody>${L.slice(0,lim).map(x=>rowT(x,typeof why==='function'?why(x):why)).join('')}</tbody></table></div>${L.length>lim?`<p class="small muted" style="margin:6px 0 0">… und ${L.length-lim} weitere (älteste zuerst).</p>`:''}`:'<p class="small muted" style="margin:4px 0 0">Keine.</p>';
+  const rev=L=>[...L].reverse();
+  const stats=(s)=>s?`${nf(s.m,1)} kWh <span class="muted small">(${nf(s.lo,1)} – ${nf(s.hi,1)} · ${s.n} Tage)</span>`:'–';
+  const dif=(a,b)=>a!=null&&b?` <span class="muted small">(${(a-b>=0?'+':'−')+nf(Math.abs(a-b)/b*100,1)} %)</span>`:'';
+  return fold('zm','Zähler-Abgleich (Netzbetreiber)',`
+    <p class="small muted" style="margin:0 0 8px"><b>${sm.n}</b> Tage vom ${fmtDate(sm.first)} bis ${fmtDate(sm.last)}${sm.inc?`, davon ${sm.inc} unvollständig`:''}${sm.miss?`; <b>${sm.miss}</b> Tage ohne Messung dazwischen (${sm.gaps.slice(0,6).map(g=>g[0]===g[1]?fmtDate(g[0]).slice(0,6):fmtDate(g[0]).slice(0,6)+'–'+fmtDate(g[1]).slice(0,6)+fmtDate(g[1]).slice(8)).join(', ')}${sm.gaps.length>6?' …':''})`:''}. Heizbetrieb am Zähler = mindestens ${nf(thr,0)} kWh Bezug pro Tag (Einstellung unter Daten).</p>
+    <dl class="kv">
+      <dt>Übereinstimmung mit den Einträgen</dt><dd>${an.n?nf(an.agree/an.n*100,0)+' % <span class="muted small">('+an.agree+' von '+an.n+' Tagen)</span>':'–'}</dd>
+      <dt>Heiztag erfasst, kein Heizbetrieb</dt><dd>${an.A.length}</dd>
+      <dt>Frostschutztage mit Heizbetrieb (Bezug ≥ ${nf(thr,0)} kWh)</dt><dd>${an.B.length}</dd>
+      <dt>Frostschutz heizt bei Tagesmittel unter</dt><dd>${an.fr?nf(an.fr.t,1)+' °C <span class="muted small">(Trefferquote '+nf(an.fr.acc*100,0)+' % · '+an.fr.n+' Tage · eingestellt '+nf(frostRun(),1)+' °C)</span>'+(an.fr.t!==frostRun()?' <button class="btn sm" data-fm="'+an.fr.t+'" style="margin-left:6px">Übernehmen</button>':''):'– <span class="muted small">(Wetterdaten fehlen)</span>'}</dd>
+      <dt>Ø Bezug je Heiztag (Eintrag)</dt><dd>${stats(an.heatS)}</dd>
+      <dt>Ø Bezug je Frostschutztag (Eintrag)</dt><dd>${stats(an.frostS)}</dd>
+      <dt>Aufheizzuschlag je Heizperiode</dt><dd>${an.warm?'ca. '+nf(an.warm.m,0)+' kWh <span class="muted small">(erster Tag gegenüber den Folgetagen · '+an.warm.n+' Perioden)</span>':'–'}</dd>
+      <dt>Heiztag nach Aussentemperatur</dt><dd>${an.reg?nf(an.reg.a,0)+' kWh + '+nf(an.reg.b,1)+' kWh je Heizgradtag <span class="muted small">(R² '+(an.reg.r2!=null?nf(an.reg.r2,2):'–')+' · '+an.reg.n+' Tage)</span>':'– <span class="muted small">(zu wenig Heiztage mit Wetterdaten)</span>'}</dd>
+    </dl>
+    <h3 style="margin:14px 0 4px">Grundlast und Heiztag je Quartal des Jahres</h3>
+    <div class="scroll"><table><thead><tr><th>Quartal</th><th>Grundlast kWh/Tag</th><th>Tage</th><th>Heiztag kWh</th><th>Tage</th></tr></thead><tbody>${an.byQ.map(z=>`<tr><td>Q${z.q}</td><td>${z.base?nf(z.base.med,1):'–'}</td><td>${z.base?z.base.n:0}</td><td>${z.heat?nf(z.heat.m,0):'–'}</td><td>${z.heat?z.heat.n:0}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small muted" style="margin:6px 0 0">Grundlast = Median der Tage ohne Heizbetrieb, Heiztag = Mittel der erfassten Heiztage mit Heizbetrieb (nur vollständige Messtage).</p>
+    <h3 style="margin:14px 0 4px">Quartale: Rechnung gegen Zähler</h3>
+    <div class="scroll"><table><thead><tr><th>Quartal</th><th>Tage</th><th>Bezug Rechnung</th><th>Bezug Zähler</th><th>Einspeis. Rechnung</th><th>Einspeis. Zähler</th></tr></thead><tbody>${mq.map(z=>`<tr><td>Q${z.q} ${z.y}</td><td>${z.n}/${z.days}</td><td>${z.e!=null?nf(z.e,0):'–'}</td><td>${z.n?nf(z.sb,0)+(z.n===z.days?dif(z.sb,z.e):''):'–'}</td><td>${z.p!=null?nf(z.p,0):'–'}</td><td>${z.na?nf(z.sa,0)+(z.na===z.days?dif(z.sa,z.p):''):'–'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small muted" style="margin:6px 0 0">Prozentwerte nur bei lückenlos gemessenen Quartalen (in Klammern: Zähler gegenüber Rechnung).</p>
+    <h3 style="margin:14px 0 4px">Heiztage ohne gemessenen Heizbetrieb</h3>
+    ${tbl(rev(an.A),x=>'unter '+nf(thr,0)+' kWh',40)}
+    <h3 style="margin:14px 0 4px">Frostschutztage mit Heizbetrieb</h3>
+    ${tbl(rev(an.B),x=>x.mark==='-'?'ohne Eintrag, heizt':'Frostschutz, heizt',40)}
+    <p class="small muted" style="margin:8px 0 0">Zeile antippen öffnet den Tag. Teilbetrieb (An- und Abreisetage) zeigt sich an den Stunden über 1 kW.</p>`,true);
+}
 /* ====================== Dynamische Grafik (Analyse) ====================== */
 const DC_X={d:'Tag',m:'Monat',q:'Quartal',y:'Jahr'};
-const DC_Y={perday:'Ø Verbrauch je Tag (kWh)',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate (kWh)',kwh:'Verbrauch (kWh, Summe)',kwhpv:'Verbrauch und PV-Produktion (kWh)',basefit:'Grundlast und Heizen (kWh)',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten (CHF)',u:'CHF je Heizgradtag',pv:'PV-Produktion (kWh)'};
-const DC_BASE={perday:'Ø Verbrauch je Tag',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate',kwh:'Verbrauch',kwhpv:'Verbrauch und PV-Produktion',basefit:'Grundlast und Heizen',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten',u:'CHF je Heizgradtag',pv:'PV-Produktion'};
-const dcOK=(x,y)=>['pv','u','kwhpv','basefit','kwhhgt'].includes(y)?(x==='q'||x==='y'):y==='perday12'?x==='q':true;
-const dcCmpOK=(x,y)=>x!=='d'&&y!=='kwhpv'&&y!=='basefit'&&y!=='perday12';
+const DC_Y={perday:'Ø Verbrauch je Tag (kWh)',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate (kWh)',kwh:'Verbrauch (kWh, Summe)',kwhpv:'Verbrauch und PV-Produktion (kWh)',basefit:'Grundlast und Heizen (kWh)',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten (CHF)',u:'CHF je Heizgradtag',pv:'PV-Produktion (kWh)',zb:'Bezug Zähler (kWh)',za:'Einspeisung Zähler (kWh)',zbza:'Bezug und Einspeisung Zähler (kWh)',zh:'Ø Bezug je Heiz- und Frostschutztag (kWh, Zähler)'};
+const DC_BASE={perday:'Ø Verbrauch je Tag',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate',kwh:'Verbrauch',kwhpv:'Verbrauch und PV-Produktion',basefit:'Grundlast und Heizen',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten',u:'CHF je Heizgradtag',pv:'PV-Produktion',zb:'Bezug Zähler',za:'Einspeisung Zähler',zbza:'Bezug und Einspeisung Zähler',zh:'Ø Bezug je Heiz- und Frostschutztag (Zähler)'};
+const dcOK=(x,y)=>['pv','u','kwhpv','basefit','kwhhgt'].includes(y)?(x==='q'||x==='y'):y==='perday12'?x==='q':y==='zh'?x!=='d':true;
+const dcCmpOK=(x,y)=>x!=='d'&&y!=='kwhpv'&&y!=='basefit'&&y!=='perday12'&&y!=='zbza'&&y!=='zh';
 function dcLoad(){let o={};try{o=JSON.parse(localStorage.getItem('hkb.dc.v1')||'{}')}catch(e){}
   const d={x:DC_X[o.x]?o.x:'q',y:DC_Y[o.y]?o.y:'kwh',r:o.r||'auto',c:o.c==='1'?'1':'0'};if(!dcOK(d.x,d.y))d.y='kwh';if(!dcCmpOK(d.x,d.y))d.c='0';return d}
 function dcSave(){try{localStorage.setItem('hkb.dc.v1',JSON.stringify(ui.dc))}catch(e){}}
@@ -1160,6 +1329,14 @@ function dcValue(Y,x,bk,ctx){
     let b=0,h=0,n=0;
     qs.forEach(([y,q])=>{const xi=qInfo(y,q);if(xi.e==null)return;const g=ctx.mG.a*xi.days;b+=Math.min(g,xi.e);h+=Math.max(0,xi.e-g);n++});
     return{v:n?(Y==='baseB'?b:h):null,est:false}}
+  if(Y==='zb'||Y==='za'){
+    const f=Y==='zb'?'b':'a';let s=0,n=0,days=0;
+    for(let k=bk.a;k<=bk.b;k=addDays(k,1)){days++;const r=S.meter[k];if(r&&r[f]!=null){s+=r[f];n++}}
+    return{v:n?s:null,est:n>0&&n<days&&bk.b<=td}}
+  if(Y==='zh1'||Y==='zh0'){
+    let s=0,n=0;
+    for(let k=bk.a;k<=bk.b&&k<=td;k=addDays(k,1)){const r=S.meter[k];if(!mFull(r))continue;const h=S.days[k]?.h===1;if((Y==='zh1')===h){s+=r.b;n++}}
+    return{v:n?s/n:null,est:false}}
   if(Y==='perday12'){const z=ctx.r12.find(z=>z.x.y===bk.y&&z.x.q===bk.q);return{v:z?z.perDay:null,est:false}}
   return{v:null,est};
 }
@@ -1174,7 +1351,7 @@ function dcCard(){
   return `<div class="card dccard"><h2>${esc(dcTitle(d))}</h2>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px">
     <label class="f">X-Achse<select data-dc="x">${Object.entries(DC_X).map(([k,t])=>o(k,t,d.x)).join('')}</select></label>
-    <label class="f">Y-Achse<select data-dc="y">${Object.entries(DC_Y).map(([k,t])=>o(k,t,d.y,!dcOK(d.x,k))).join('')}</select></label>
+    <label class="f">Y-Achse<select data-dc="y">${Object.entries(DC_Y).filter(([k])=>!/^z/.test(k)||hasMeter()||k===d.y).map(([k,t])=>o(k,t,d.y,!dcOK(d.x,k))).join('')}</select></label>
     ${ro&&!(cmpOn&&d.c==='1')?`<label class="f">Zeitraum<select data-dc="r">${ro.map(([k,t])=>o(k,t,rv)).join('')}</select></label>`:''}
     ${cmpOn?`<label class="f">Darstellung<select data-dc="c">${o('0','Zeitverlauf',d.c)}${o('1',cmpTxt,d.c)}</select></label>`:''}</div>
     <div id="cdc" style="margin:8px -6px 0"></div><p class="small muted" id="dcNote" style="margin:6px 0 0"></p></div>`;
@@ -1198,20 +1375,21 @@ function dcMount(){
       if(Y==='u')hiddenInit=[2]}
   }else{
     bks=dcBuckets(d.x,d.r);cats=bks.map(b=>b.cat);
-    const two={kwhpv:[['Verbrauch','kwhact','var(--s1)'],['PV-Produktion','pv','var(--s2)']],basefit:[['Grundlast','baseB','var(--s3)'],['Heizen','baseH','var(--s1)']]}[Y];
+    const two={kwhpv:[['Verbrauch','kwhact','var(--s1)'],['PV-Produktion','pv','var(--s2)']],basefit:[['Grundlast','baseB','var(--s3)'],['Heizen','baseH','var(--s1)']],zbza:[['Bezug','zb','var(--s1)'],['Einspeisung','za','var(--s2)']],zh:[['Heiztag','zh1','var(--s1)'],['Frostschutztag','zh0','var(--s3)']]}[Y];
     if(Y==='basefit'&&!ctx.mG){host.innerHTML='<p class="muted">Das Grundlast-Modell ist nicht auswertbar (zu wenige Quartale mit Verbrauch und Wetterdaten).</p>';$('#dcNote').textContent='';return}
     series=two?two.map(([n,k,c])=>mk(n,c,bks,d.x,k)):[mk(DC_Y[Y].replace(/ \(.*\)$/,''),'var(--s1)',bks,d.x,null)];
     catTitle=i=>bks[i].title+(series.length===1&&series[0].est[i]&&series[0].values[i]!=null?' · geschätzt':'');
   }
   const all=[];series.forEach(sr=>sr.values.forEach(v=>v!=null&&all.push(v)));
   if(!all.length){host.innerHTML='<p class="muted">Für diese Auswahl liegen keine Daten vor'+((['kwh','perday','chf','hgt'].includes(Y))&&!Object.keys(WX.t).length?' (Wetterdaten fehlen)':'')+'.</p>';$('#dcNote').textContent='';return}
-  const mx=Math.max(0,...all),dec=(Y==='u'||Y==='kwhhgt')?2:(Y==='perday'||Y==='perday12'||(Y==='hgt'&&d.x==='d'))?1:(Y==='chf'&&d.x==='d')?2:0;
-  const fmt=v=>{const t=nf(v,dec);return(({perday:t+' kWh/Tag',perday12:t+' kWh/Tag',kwh:t+' kWh',kwhpv:t+' kWh',basefit:t+' kWh',kwhhgt:t+' kWh/HGT',d:t+(d.x==='d'?'':' Tage'),hgt:t+' HGT',chf:'CHF '+t,pv:t+' kWh',u:'CHF '+t})[Y]).replace('-','−')};
+  const mx=Math.max(0,...all),dec=(Y==='u'||Y==='kwhhgt')?2:(Y==='perday'||Y==='perday12'||Y==='zh'||(Y==='hgt'&&d.x==='d'))?1:(Y==='chf'&&d.x==='d')?2:0;
+  const fmt=v=>{const t=nf(v,dec);return(({perday:t+' kWh/Tag',perday12:t+' kWh/Tag',kwh:t+' kWh',kwhpv:t+' kWh',basefit:t+' kWh',kwhhgt:t+' kWh/HGT',d:t+(d.x==='d'?'':' Tage'),hgt:t+' HGT',chf:'CHF '+t,pv:t+' kWh',u:'CHF '+t,zb:t+' kWh',za:t+' kWh',zbza:t+' kWh',zh:t+' kWh/Tag'})[Y]).replace('-','−')};
   const tick=v=>nf(v,mx<2?2:mx<20?1:0);
   const anyEst=series.some(sr=>sr.est.some((e,i)=>e&&sr.values[i]!=null));
   const sing=series.length===1&&!cmp;
   mountChart(host,{type,cats,catTitle,series,fmt,yTick:tick,yw:46,est:sing?series[0].est:null,hiddenInit,labels:cmp&&d.x==='y'&&false,h:innerWidth>=700?340:270,title:dcTitle(d)});
-  const notes={perday:'Quartal/Jahr: Verbrauch ÷ Kalendertage; Tag/Monat aus dem Modell.',perday12:'Verbrauch der letzten vier abgeschlossenen Quartale ÷ Kalendertage; gleicht die Jahreszeit aus.',kwh:'Quartal/Jahr: erfasster Verbrauch, sonst Schätzung. Tag/Monat: Modell – der Quartalsverbrauch wird nach Heizgradtagen verteilt, Grundlast ohne Heizung erscheint dort nicht einzeln.',kwhpv:'Nur erfasste Werte, ohne Schätzung. Jahr: Summe der erfassten Quartale.',basefit:'Erfasster Verbrauch aufgeteilt nach Modell: Grundlast = '+(ctx.mG?nf(ctx.mG.a,1)+' kWh/Tag':'–')+' × Tage (Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage), Heizen = Rest. Jahr: Summe der Quartale mit Verbrauch.',kwhhgt:'Erfasster Verbrauch ÷ Heizgradtage; niedriger = effizienter bzw. weniger Verbrauch bei gleichem Wetter und gleicher Heizart.',d:'Heiztage = Tage auf 21 °C (inkl. geplanter).',hgt:'Aus den Wetterdaten (Bellwald umgerechnet); künftige Tage mit Klimamittel.',chf:'Quartal/Jahr: abgerechnete Kosten, wo vorhanden; sonst Modellschätzung. Tag/Monat sind immer Schätzungen (Heizgradtage × Preis je Heizgradtag). Negative Werte: Gutschrift aus PV-Einspeisung.',pv:'Nur pro Quartal/Jahr erfasst. Jahr: Summe der erfassten Quartale.',u:'Nur für abgerechnete Quartale; Kostenniveau pro Heizgradtag, bereinigt um Wetter, Jahreszeit und Frostschutztage. Jahr = Kosten ÷ Heizgradtage der abgerechneten Quartale.'+(cmp&&d.x==='y'?' Q3 ist ausgeblendet, weil PV-Gutschriften den Wert dort verzerren (Legende antippen zum Einblenden).':'')};
+  const mnote='Zählerdaten des Netzbetreibers (15-Minuten-Werte, Summe je Tag). Hell = nicht alle Tage der Periode gemessen.';
+  const notes={zb:mnote,za:mnote+' Einspeisung = ins Netz abgegebene PV-Energie.',zbza:'Zählerdaten: Bezug aus dem Netz und Einspeisung der PV-Anlage.',zh:'Zähler: Mittel des Bezugs an vollständig gemessenen Tagen, getrennt nach erfasstem Heiztag und Frostschutztag.',perday:'Quartal/Jahr: Verbrauch ÷ Kalendertage; Tag/Monat aus dem Modell.',perday12:'Verbrauch der letzten vier abgeschlossenen Quartale ÷ Kalendertage; gleicht die Jahreszeit aus.',kwh:'Quartal/Jahr: erfasster Verbrauch, sonst Schätzung. Tag/Monat: Modell – der Quartalsverbrauch wird nach Heizgradtagen verteilt, Grundlast ohne Heizung erscheint dort nicht einzeln.',kwhpv:'Nur erfasste Werte, ohne Schätzung. Jahr: Summe der erfassten Quartale.',basefit:'Erfasster Verbrauch aufgeteilt nach Modell: Grundlast = '+(ctx.mG?nf(ctx.mG.a,1)+' kWh/Tag':'–')+' × Tage (Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage), Heizen = Rest. Jahr: Summe der Quartale mit Verbrauch.',kwhhgt:'Erfasster Verbrauch ÷ Heizgradtage; niedriger = effizienter bzw. weniger Verbrauch bei gleichem Wetter und gleicher Heizart.',d:'Heiztage = Tage auf 21 °C (inkl. geplanter).',hgt:'Aus den Wetterdaten (Bellwald umgerechnet); künftige Tage mit Klimamittel.',chf:'Quartal/Jahr: abgerechnete Kosten, wo vorhanden; sonst Modellschätzung. Tag/Monat sind immer Schätzungen (Heizgradtage × Preis je Heizgradtag). Negative Werte: Gutschrift aus PV-Einspeisung.',pv:'Nur pro Quartal/Jahr erfasst. Jahr: Summe der erfassten Quartale.',u:'Nur für abgerechnete Quartale; Kostenniveau pro Heizgradtag, bereinigt um Wetter, Jahreszeit und Frostschutztage. Jahr = Kosten ÷ Heizgradtage der abgerechneten Quartale.'+(cmp&&d.x==='y'?' Q3 ist ausgeblendet, weil PV-Gutschriften den Wert dort verzerren (Legende antippen zum Einblenden).':'')};
   $('#dcNote').innerHTML=[notes[Y],anyEst&&d.x!=='d'?(sing?'Hell dargestellt = geschätzt bzw. unvollständig (Modell/Prognose).':'Werte enthalten Schätzungen bzw. unvollständige Quartale (Tabelle: «geschätzt»).'):'',d.x==='d'&&anyEst?'Tage ohne Messwert (z. B. nach heute): Klimamittel bzw. Prognose.':''].filter(Boolean).join(' ');
 }
 
@@ -1243,6 +1421,7 @@ function renderAnalyse(){
   const prog=fcs.length?`<div class="card"><h2>Prognose ${now}</h2>${fcs.map(f=>`<p style="margin:4px 0">Q${f.cur.q}: ca. <b>${chf(f.est,0)}</b> <span class="muted small">(${chf(f.lo,0)} – ${chf(f.hi,0)})</span></p>`).join('')}<p class="small muted" style="margin-bottom:0">Schätzung aus den erwarteten Heizgradtagen und dem ø Preis je Heizgradtag desselben Quartals der Vorjahre. Geplante Heiztage (künftig) fliessen ein.</p></div>`:'';
   el.innerHTML=`
   ${dcCard()}
+  ${meterCard()}
   ${fold('jv','Jahresvergleich',kpi,true)}
   ${avgCard}
   ${prog}
@@ -1330,7 +1509,7 @@ function applyJson(txt,mode){
   if(!o||typeof o.days!=='object'){toast('Das ist keine Heizkosten-Sicherung');return}
   if(mode==='replace'){const old=S.meta;S=migrate({...o,meta:{...(o.meta||{}),lastBackup:S.meta.lastBackup}});syKeepMeta(old)}
   else{
-    Object.assign(S.days,o.days||{});
+    Object.assign(S.days,o.days||{});Object.assign(S.meter,o.meter||{});
     Object.entries(o.quarters||{}).forEach(([k,v])=>{S.quarters[k]={...(S.quarters[k]||{}),...v}});
     if(o.settings&&!S.meta.modified)S.settings={...S.settings,...o.settings};
   }
@@ -1343,7 +1522,7 @@ async function deliver(name,text,mime){
 }
 const stamp=()=>todayKey();
 async function exportJson(){
-  const out={app:'heizkosten-bellwald',schema:SCHEMA,appVersion:VERSION,exported:new Date().toISOString(),settings:S.settings,days:S.days,quarters:S.quarters};
+  const out={app:'heizkosten-bellwald',schema:SCHEMA,appVersion:VERSION,exported:new Date().toISOString(),settings:S.settings,days:S.days,quarters:S.quarters,meter:S.meter};
   if(await deliver(`heizkosten-bellwald_${stamp()}.json`,JSON.stringify(out),'application/json')){S.meta.lastBackup=new Date().toISOString();save();renderDaten()}
 }
 function csvCell(v){v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
@@ -1378,6 +1557,11 @@ function renderDaten(){
     <label class="f">… oder Text einfügen<textarea id="csvPaste" rows="3" placeholder="Datum;Soll;…"></textarea></label>
     <div class="row" style="margin-top:8px"><button class="btn sm" id="bPaste">Text analysieren</button></div>
     <div id="csvPanel"></div></div>
+  <div class="card"><h2>Zählerdaten (15 Minuten)</h2>
+    ${(()=>{const sm=meterSummary();return `<p class="small muted" style="margin-top:0">CSV-Export des Netzbetreibers (Bezug und Einspeisung, Viertelstundenwerte). Mehrere Dateien auf einmal sind möglich; schon vorhandene Tage werden nur ersetzt, wenn die neue Datei mehr Messwerte enthält. Gespeichert werden Tageswerte (Bezug, Einspeisung, Spitzenleistung, Betriebsstunden), keine Rohdaten.</p>
+    <p class="small" style="margin:0 0 10px">${sm?`<b>${sm.n}</b> Tage vom ${fmtDate(sm.first)} bis ${fmtDate(sm.last)}${sm.inc?` · ${sm.inc} unvollständig`:''}${sm.miss?` · ${sm.miss} Tage Lücke`:''}`:'Noch keine Zählerdaten.'}</p>`})()}
+    <div class="row"><button class="btn" id="bImpMeter">CSV-Dateien wählen …</button>${hasMeter()?'<button class="btn sm" id="bExpMeter">Als CSV</button><button class="btn danger sm" id="bWipeMeter">Löschen …</button>':''}</div>
+    <label class="f" style="margin-top:10px">Heizbetrieb am Zähler ab (kWh Bezug je Tag)<input type="text" inputmode="decimal" data-s="meterHeat" value="${s.meterHeat??20}"></label></div>
   <div class="card"><h2>Einstellungen</h2>
     <label class="f" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:12px"><input type="checkbox" data-daily ${dtl()?'checked':''} style="width:auto"><span>Tages-Details (kWh je Tag) anzeigen<br><small class="muted">Verbrauch und Produktion liegen bisher nur quartalsweise vor.</small></span></label>
     <label class="f" style="margin-bottom:12px">Darstellung<select data-theme-sel><option value="auto"${(s.theme||'auto')==='auto'?' selected':''}>Automatisch (wie Gerät)</option><option value="light"${s.theme==='light'?' selected':''}>Hell</option><option value="dark"${s.theme==='dark'?' selected':''}>Dunkel</option></select></label>
@@ -1411,6 +1595,9 @@ $('#v-daten').addEventListener('click',e=>{
   else if(b.id==='bExpDays')exportDaysCsv();
   else if(b.id==='bExpQ')exportQuartersCsv();
   else if(b.id==='bImpCsv')$('#fileCsv').click();
+  else if(b.id==='bImpMeter')$('#fileMeter').click();
+  else if(b.id==='bExpMeter')deliver(`zaehler_${stamp()}.csv`,meterCsvText(),'text/csv');
+  else if(b.id==='bWipeMeter'){if(confirm('Alle Zählerdaten löschen? Die Heiztage und Kosten bleiben erhalten.')){S.meter={};save();toast('Zählerdaten gelöscht');renderDaten()}}
   else if(b.id==='bFrostBest'){S.settings.frostRun=+b.dataset.t;save();toast(`Schwelle ${nf(S.settings.frostRun,1)} °C übernommen`);renderDaten()}
   else if(b.id==='bSyCon')syncConnect($('#syRepo').value,$('#syTok').value).then(()=>{if(ui.tab==='daten'&&$('#sheet').hidden)renderDaten()});
   else if(b.id==='bSyNow')syncRun();
@@ -1438,6 +1625,17 @@ $('#fileJson').addEventListener('change',async e=>{
   let mode='merge';
   if(hasData){mode=confirm('Vorhandene Daten ersetzen?\n\nOK = alles durch die Datei ersetzen\nAbbrechen = zusammenführen (Datei überschreibt gleiche Tage/Quartale)')?'replace':'merge'}
   applyJson(txt,mode);
+});
+$('#fileMeter').addEventListener('change',async e=>{
+  const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+  let add=0,upd=0,kept=0,bad=[],rows=0;
+  for(const f of fs){
+    try{const p=meterParse(await f.text());if(p.err){bad.push(f.name+': '+p.err);continue}
+      const r=meterApply(p);add+=r.added;upd+=r.updated;kept+=r.kept;rows+=p.rows}catch(err){bad.push(f.name+': '+err.message)}
+  }
+  save();toast(`Zähler: ${add} neue, ${upd} aktualisierte Tage${bad.length?' · '+bad.length+' Datei(en) nicht lesbar':''}`);
+  if(bad.length)alert('Nicht gelesen:\n'+bad.join('\n'));
+  renderDaten();
 });
 $('#fileCsv').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;startCsv(await f.text())});
 

@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 2.4.0 – 17.12.2026
+- Zählerdaten: Import der 15-Minuten-CSV des Netzbetreibers (Bezug und Einspeisung, mehrere Dateien auf einmal); Tageswerte werden gespeichert und synchronisiert
+- Analyse: Karte «Zähler-Abgleich» (Einträge gegen Messung, Quartale gegen Rechnung, Grundlast, Aufheizzuschlag, Schwelle «Frostschutz heizt»)
+- Grafik nach Wahl: Y-Achsen Bezug, Einspeisung, Bezug und Einspeisung, Ø Bezug je Heiz- und Frostschutztag
+- Tag-Dialog zeigt die Zählerwerte
+
 ## 2.3.0 – 17.12.2026
 - Kosten: pro Quartal «Elektrizität Kosten» und «Einnahmen Produktion» getrennt erfassen; die Summe (Stromkosten) wird daraus berechnet (Kosten − Einnahmen)
 - Kosten: Jahrestotal zeigt Kosten, Einnahmen und Summe getrennt

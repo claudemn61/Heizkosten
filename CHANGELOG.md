@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 2.5.0 – 17.12.2026
+- Analyse: Jahresvergleich mit Spalte «CHF/Tag» (Stromkosten inkl. Einspeisung je Kalendertag)
+- Grafik nach Wahl: Y-Achse «Stromkosten je Tag, inkl. Einspeisung (CHF)»
+
 ## 2.4.0 – 17.12.2026
 - Zählerdaten: Import der 15-Minuten-CSV des Netzbetreibers (Bezug und Einspeisung, mehrere Dateien auf einmal); Tageswerte werden gespeichert und synchronisiert
 - Analyse: Karte «Zähler-Abgleich» (Einträge gegen Messung, Quartale gegen Rechnung, Grundlast, Aufheizzuschlag, Schwelle «Frostschutz heizt»)

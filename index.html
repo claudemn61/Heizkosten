@@ -207,8 +207,9 @@ hr{border:0;border-top:1px solid var(--grid);margin:14px 0}
 (()=>{
 'use strict';
 /* ====================== Konstanten ====================== */
-const VERSION='2.4.0', SCHEMA=1, LS_KEY='hkb.data.v1';
+const VERSION='2.5.0', SCHEMA=1, LS_KEY='hkb.data.v1';
 const CHANGELOG=[
+  {v:'2.5.0',d:'17.12.2026',t:['Analyse: Jahresvergleich mit Spalte «CHF/Tag» (Stromkosten inkl. Einspeisung je Kalendertag)','Grafik nach Wahl: neue Y-Achse «Stromkosten je Tag, inkl. Einspeisung (CHF)»']},
   {v:'2.4.0',d:'17.12.2026',t:['Zählerdaten: Import der 15-Minuten-CSV des Netzbetreibers (Bezug und Einspeisung, mehrere Dateien auf einmal) unter Daten; gespeichert werden Tageswerte (Bezug, Einspeisung, Spitzenleistung, Stunden über 1 kW, Nachtbezug) und mit den anderen Daten synchronisiert','Analyse: Karte «Zähler-Abgleich» – Heiztage und Frostschutztage gegen den gemessenen Bezug, Quartale gegen die Rechnung, Grundlast, Aufheizzuschlag, beste Schwelle für «Frostschutz heizt»','Grafik nach Wahl: neue Y-Achsen Bezug, Einspeisung, Bezug und Einspeisung sowie Ø Bezug je Heiz- und Frostschutztag (Zähler)','Tag-Dialog zeigt die Zählerwerte des Tages']},
   {v:'2.3.0',d:'17.12.2026',t:['Kosten: pro Quartal «Elektrizität Kosten» und «Einnahmen Produktion» getrennt erfassen; die Summe (Stromkosten) wird daraus berechnet','Kosten: Jahrestotal zeigt Kosten, Einnahmen und Summe getrennt','CSV-Export mit den neuen Spalten']},
   {v:'2.2.1',d:'01.12.2026',t:['Erfassen/Jahr: Tage ohne Messwert (z. B. gestern, weil MeteoSchweiz verzögert liefert) werden nach dem Klimamittel als «Frostschutz heizt vermutlich» markiert','Wetterdaten werden früher neu geladen, wenn der jüngste Messtag vor gestern liegt']},
@@ -515,7 +516,7 @@ function yInfo(y){
   const chfS=sum(cq,x=>x.c), wtC=sum(cq,x=>x.wt), d21C=sum(cq,x=>x.d21);
   const eC=sum(cq.filter(x=>x.e!=null),x=>x.e);
   return{y,qs,days:sum(qs,x=>x.days),d21:sum(qs,x=>x.d21),d8:sum(qs,x=>x.d8),
-    chf:cq.length?chfS:null,nC:cq.length,cb:some('cb'),ci:some('ci'),nB:qs.filter(x=>x.cb!=null).length,nI:qs.filter(x=>x.ci!=null).length,u:wtC>0&&cq.length?chfS/wtC:null,nur21:d21C>0&&cq.length?chfS/d21C:null,
+    chf:cq.length?chfS:null,proTag:cq.length&&sum(cq,x=>x.days)>0?chfS/sum(cq,x=>x.days):null,nC:cq.length,cb:some('cb'),ci:some('ci'),nB:qs.filter(x=>x.cb!=null).length,nI:qs.filter(x=>x.ci!=null).length,u:wtC>0&&cq.length?chfS/wtC:null,nur21:d21C>0&&cq.length?chfS/d21C:null,
     e:some('e'),p:some('p'),chfPerKwh:eC>0&&cq.length?chfS/eC:null};
 }
 function yearRange(){
@@ -1255,8 +1256,8 @@ function meterCard(){
 }
 /* ====================== Dynamische Grafik (Analyse) ====================== */
 const DC_X={d:'Tag',m:'Monat',q:'Quartal',y:'Jahr'};
-const DC_Y={perday:'Ø Verbrauch je Tag (kWh)',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate (kWh)',kwh:'Verbrauch (kWh, Summe)',kwhpv:'Verbrauch und PV-Produktion (kWh)',basefit:'Grundlast und Heizen (kWh)',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten (CHF)',u:'CHF je Heizgradtag',pv:'PV-Produktion (kWh)',zb:'Bezug Zähler (kWh)',za:'Einspeisung Zähler (kWh)',zbza:'Bezug und Einspeisung Zähler (kWh)',zh:'Ø Bezug je Heiz- und Frostschutztag (kWh, Zähler)'};
-const DC_BASE={perday:'Ø Verbrauch je Tag',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate',kwh:'Verbrauch',kwhpv:'Verbrauch und PV-Produktion',basefit:'Grundlast und Heizen',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten',u:'CHF je Heizgradtag',pv:'PV-Produktion',zb:'Bezug Zähler',za:'Einspeisung Zähler',zbza:'Bezug und Einspeisung Zähler',zh:'Ø Bezug je Heiz- und Frostschutztag (Zähler)'};
+const DC_Y={perday:'Ø Verbrauch je Tag (kWh)',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate (kWh)',kwh:'Verbrauch (kWh, Summe)',kwhpv:'Verbrauch und PV-Produktion (kWh)',basefit:'Grundlast und Heizen (kWh)',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten (CHF)',chfday:'Stromkosten je Tag, inkl. Einspeisung (CHF)',u:'CHF je Heizgradtag',pv:'PV-Produktion (kWh)',zb:'Bezug Zähler (kWh)',za:'Einspeisung Zähler (kWh)',zbza:'Bezug und Einspeisung Zähler (kWh)',zh:'Ø Bezug je Heiz- und Frostschutztag (kWh, Zähler)'};
+const DC_BASE={perday:'Ø Verbrauch je Tag',perday12:'Ø Verbrauch je Tag, gleitend 12 Monate',kwh:'Verbrauch',kwhpv:'Verbrauch und PV-Produktion',basefit:'Grundlast und Heizen',kwhhgt:'kWh je Heizgradtag',d:'Heiztage',hgt:'Heizgradtage',chf:'Stromkosten',chfday:'Stromkosten je Tag inkl. Einspeisung',u:'CHF je Heizgradtag',pv:'PV-Produktion',zb:'Bezug Zähler',za:'Einspeisung Zähler',zbza:'Bezug und Einspeisung Zähler',zh:'Ø Bezug je Heiz- und Frostschutztag (Zähler)'};
 const dcOK=(x,y)=>['pv','u','kwhpv','basefit','kwhhgt'].includes(y)?(x==='q'||x==='y'):y==='perday12'?x==='q':y==='zh'?x!=='d':true;
 const dcCmpOK=(x,y)=>x!=='d'&&y!=='kwhpv'&&y!=='basefit'&&y!=='perday12'&&y!=='zbza'&&y!=='zh';
 function dcLoad(){let o={};try{o=JSON.parse(localStorage.getItem('hkb.dc.v1')||'{}')}catch(e){}
@@ -1302,21 +1303,22 @@ function dcValue(Y,x,bk,ctx){
   const qs=x==='q'?[[bk.y,bk.q]]:x==='y'?[1,2,3,4].map(q=>[bk.y,q]):null;
   if(Y==='d'){const pe=periodEst(bk.a,bk.b);return{v:pe.heated,est:bk.b>td}}
   if(Y==='hgt'){if(!wx)return{v:null,est};const pe=periodEst(bk.a,bk.b);if(pe.noWx)return{v:null,est};if(pe.nT>0)est=true;return{v:pe.hgt,est}}
-  if(Y==='kwh'||Y==='perday'||Y==='chf'){
+  if(Y==='kwh'||Y==='perday'||Y==='chf'||Y==='chfday'){
+    const isC=Y==='chf'||Y==='chfday';
     const days=Math.round((new Date(bk.b)-new Date(bk.a))/864e5)+1;let s=0;
     if(qs){
-      for(const[y,q]of qs){const xi=qInfo(y,q),act=Y==='chf'?xi.c:xi.e;
+      for(const[y,q]of qs){const xi=qInfo(y,q),act=isC?xi.c:xi.e;
         if(act!=null){s+=act;continue}
         if(!wx)return{v:null,est:true};
         const pe=periodEst(xi.start,xi.end);
-        if(pe.noWx||(Y==='chf'?pe.noChf:pe.noKwh))return{v:null,est:true};
-        s+=Y==='chf'?pe.chf:pe.kwh;est=true}
+        if(pe.noWx||(isC?pe.noChf:pe.noKwh))return{v:null,est:true};
+        s+=isC?pe.chf:pe.kwh;est=true}
     }else{
       if(!wx)return{v:null,est:true};
       const pe=periodEst(bk.a,bk.b);
-      if(pe.noWx||(Y==='chf'?pe.noChf:pe.noKwh))return{v:null,est:true};
-      s=Y==='chf'?pe.chf:pe.kwh;est=true}
-    return{v:Y==='perday'?s/days:s,est};
+      if(pe.noWx||(isC?pe.noChf:pe.noKwh))return{v:null,est:true};
+      s=isC?pe.chf:pe.kwh;est=true}
+    return{v:(Y==='perday'||Y==='chfday')?s/days:s,est};
   }
   if(Y==='kwhact'||Y==='pv'){let s=0,n=0;const f=Y==='pv'?'p':'e';qs.forEach(([y,q])=>{const p=qInfo(y,q)[f];if(p!=null){s+=p;n++}});return{v:n?s:null,est:Y==='pv'&&n<qs.length}}
   if(Y==='u'){
@@ -1381,22 +1383,22 @@ function dcMount(){
     catTitle=i=>bks[i].title+(series.length===1&&series[0].est[i]&&series[0].values[i]!=null?' · geschätzt':'');
   }
   const all=[];series.forEach(sr=>sr.values.forEach(v=>v!=null&&all.push(v)));
-  if(!all.length){host.innerHTML='<p class="muted">Für diese Auswahl liegen keine Daten vor'+((['kwh','perday','chf','hgt'].includes(Y))&&!Object.keys(WX.t).length?' (Wetterdaten fehlen)':'')+'.</p>';$('#dcNote').textContent='';return}
-  const mx=Math.max(0,...all),dec=(Y==='u'||Y==='kwhhgt')?2:(Y==='perday'||Y==='perday12'||Y==='zh'||(Y==='hgt'&&d.x==='d'))?1:(Y==='chf'&&d.x==='d')?2:0;
-  const fmt=v=>{const t=nf(v,dec);return(({perday:t+' kWh/Tag',perday12:t+' kWh/Tag',kwh:t+' kWh',kwhpv:t+' kWh',basefit:t+' kWh',kwhhgt:t+' kWh/HGT',d:t+(d.x==='d'?'':' Tage'),hgt:t+' HGT',chf:'CHF '+t,pv:t+' kWh',u:'CHF '+t,zb:t+' kWh',za:t+' kWh',zbza:t+' kWh',zh:t+' kWh/Tag'})[Y]).replace('-','−')};
+  if(!all.length){host.innerHTML='<p class="muted">Für diese Auswahl liegen keine Daten vor'+((['kwh','perday','chf','chfday','hgt'].includes(Y))&&!Object.keys(WX.t).length?' (Wetterdaten fehlen)':'')+'.</p>';$('#dcNote').textContent='';return}
+  const mx=Math.max(0,...all),dec=(Y==='u'||Y==='kwhhgt')?2:(Y==='perday'||Y==='perday12'||Y==='zh'||(Y==='hgt'&&d.x==='d'))?1:(Y==='chf'&&d.x==='d')||Y==='chfday'?2:0;
+  const fmt=v=>{const t=nf(v,dec);return(({perday:t+' kWh/Tag',perday12:t+' kWh/Tag',kwh:t+' kWh',kwhpv:t+' kWh',basefit:t+' kWh',kwhhgt:t+' kWh/HGT',d:t+(d.x==='d'?'':' Tage'),hgt:t+' HGT',chf:'CHF '+t,chfday:'CHF '+t+'/Tag',pv:t+' kWh',u:'CHF '+t,zb:t+' kWh',za:t+' kWh',zbza:t+' kWh',zh:t+' kWh/Tag'})[Y]).replace('-','−')};
   const tick=v=>nf(v,mx<2?2:mx<20?1:0);
   const anyEst=series.some(sr=>sr.est.some((e,i)=>e&&sr.values[i]!=null));
   const sing=series.length===1&&!cmp;
   mountChart(host,{type,cats,catTitle,series,fmt,yTick:tick,yw:46,est:sing?series[0].est:null,hiddenInit,labels:cmp&&d.x==='y'&&false,h:innerWidth>=700?340:270,title:dcTitle(d)});
   const mnote='Zählerdaten des Netzbetreibers (15-Minuten-Werte, Summe je Tag). Hell = nicht alle Tage der Periode gemessen.';
-  const notes={zb:mnote,za:mnote+' Einspeisung = ins Netz abgegebene PV-Energie.',zbza:'Zählerdaten: Bezug aus dem Netz und Einspeisung der PV-Anlage.',zh:'Zähler: Mittel des Bezugs an vollständig gemessenen Tagen, getrennt nach erfasstem Heiztag und Frostschutztag.',perday:'Quartal/Jahr: Verbrauch ÷ Kalendertage; Tag/Monat aus dem Modell.',perday12:'Verbrauch der letzten vier abgeschlossenen Quartale ÷ Kalendertage; gleicht die Jahreszeit aus.',kwh:'Quartal/Jahr: erfasster Verbrauch, sonst Schätzung. Tag/Monat: Modell – der Quartalsverbrauch wird nach Heizgradtagen verteilt, Grundlast ohne Heizung erscheint dort nicht einzeln.',kwhpv:'Nur erfasste Werte, ohne Schätzung. Jahr: Summe der erfassten Quartale.',basefit:'Erfasster Verbrauch aufgeteilt nach Modell: Grundlast = '+(ctx.mG?nf(ctx.mG.a,1)+' kWh/Tag':'–')+' × Tage (Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage), Heizen = Rest. Jahr: Summe der Quartale mit Verbrauch.',kwhhgt:'Erfasster Verbrauch ÷ Heizgradtage; niedriger = effizienter bzw. weniger Verbrauch bei gleichem Wetter und gleicher Heizart.',d:'Heiztage = Tage auf 21 °C (inkl. geplanter).',hgt:'Aus den Wetterdaten (Bellwald umgerechnet); künftige Tage mit Klimamittel.',chf:'Quartal/Jahr: abgerechnete Kosten, wo vorhanden; sonst Modellschätzung. Tag/Monat sind immer Schätzungen (Heizgradtage × Preis je Heizgradtag). Negative Werte: Gutschrift aus PV-Einspeisung.',pv:'Nur pro Quartal/Jahr erfasst. Jahr: Summe der erfassten Quartale.',u:'Nur für abgerechnete Quartale; Kostenniveau pro Heizgradtag, bereinigt um Wetter, Jahreszeit und Frostschutztage. Jahr = Kosten ÷ Heizgradtage der abgerechneten Quartale.'+(cmp&&d.x==='y'?' Q3 ist ausgeblendet, weil PV-Gutschriften den Wert dort verzerren (Legende antippen zum Einblenden).':'')};
+  const notes={chfday:'Stromkosten (Elektrizität abzüglich Einnahmen aus PV-Einspeisung) ÷ Kalendertage; Quartal/Jahr aus den Rechnungen, sonst Modellschätzung. Negativ = Gutschrift überwiegt.',zb:mnote,za:mnote+' Einspeisung = ins Netz abgegebene PV-Energie.',zbza:'Zählerdaten: Bezug aus dem Netz und Einspeisung der PV-Anlage.',zh:'Zähler: Mittel des Bezugs an vollständig gemessenen Tagen, getrennt nach erfasstem Heiztag und Frostschutztag.',perday:'Quartal/Jahr: Verbrauch ÷ Kalendertage; Tag/Monat aus dem Modell.',perday12:'Verbrauch der letzten vier abgeschlossenen Quartale ÷ Kalendertage; gleicht die Jahreszeit aus.',kwh:'Quartal/Jahr: erfasster Verbrauch, sonst Schätzung. Tag/Monat: Modell – der Quartalsverbrauch wird nach Heizgradtagen verteilt, Grundlast ohne Heizung erscheint dort nicht einzeln.',kwhpv:'Nur erfasste Werte, ohne Schätzung. Jahr: Summe der erfassten Quartale.',basefit:'Erfasster Verbrauch aufgeteilt nach Modell: Grundlast = '+(ctx.mG?nf(ctx.mG.a,1)+' kWh/Tag':'–')+' × Tage (Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage), Heizen = Rest. Jahr: Summe der Quartale mit Verbrauch.',kwhhgt:'Erfasster Verbrauch ÷ Heizgradtage; niedriger = effizienter bzw. weniger Verbrauch bei gleichem Wetter und gleicher Heizart.',d:'Heiztage = Tage auf 21 °C (inkl. geplanter).',hgt:'Aus den Wetterdaten (Bellwald umgerechnet); künftige Tage mit Klimamittel.',chf:'Quartal/Jahr: abgerechnete Kosten, wo vorhanden; sonst Modellschätzung. Tag/Monat sind immer Schätzungen (Heizgradtage × Preis je Heizgradtag). Negative Werte: Gutschrift aus PV-Einspeisung.',pv:'Nur pro Quartal/Jahr erfasst. Jahr: Summe der erfassten Quartale.',u:'Nur für abgerechnete Quartale; Kostenniveau pro Heizgradtag, bereinigt um Wetter, Jahreszeit und Frostschutztage. Jahr = Kosten ÷ Heizgradtage der abgerechneten Quartale.'+(cmp&&d.x==='y'?' Q3 ist ausgeblendet, weil PV-Gutschriften den Wert dort verzerren (Legende antippen zum Einblenden).':'')};
   $('#dcNote').innerHTML=[notes[Y],anyEst&&d.x!=='d'?(sing?'Hell dargestellt = geschätzt bzw. unvollständig (Modell/Prognose).':'Werte enthalten Schätzungen bzw. unvollständige Quartale (Tabelle: «geschätzt»).'):'',d.x==='d'&&anyEst?'Tage ohne Messwert (z. B. nach heute): Klimamittel bzw. Prognose.':''].filter(Boolean).join(' ');
 }
 
 function renderAnalyse(){
   const el=$('#v-analyse'),yrs=yearRange().filter(y=>y<=new Date().getFullYear()),yis=yrs.map(yInfo),now=new Date().getFullYear();
-  const kpi=`<div class="scroll"><table><thead><tr><th>Jahr</th><th>Heiztage</th><th>Kosten</th><th>CHF/Heiztag</th><th>CHF/HGT</th><th>kWh Verbr.</th><th>kWh PV</th><th>CHF/kWh</th></tr></thead><tbody>${
-    yis.map(x=>`<tr><td>${x.y}${x.nC<4?'*':''}</td><td>${x.d21}</td><td>${x.chf!=null?chf(x.chf,0):'–'}</td><td>${x.nur21!=null?nf(x.nur21,2):'–'}</td><td>${x.u!=null?nf(x.u,2):'–'}</td><td>${x.e!=null?nf(x.e,0):'–'}</td><td>${x.p!=null?nf(x.p,0):'–'}</td><td>${x.chfPerKwh!=null?nf(x.chfPerKwh,3):'–'}</td></tr>`).join('')}</tbody></table></div>
+  const kpi=`<div class="scroll"><table><thead><tr><th>Jahr</th><th>Heiztage</th><th>Kosten</th><th>CHF/Tag</th><th>CHF/Heiztag</th><th>CHF/HGT</th><th>kWh Verbr.</th><th>kWh PV</th><th>CHF/kWh</th></tr></thead><tbody>${
+    yis.map(x=>`<tr><td>${x.y}${x.nC<4?'*':''}</td><td>${x.d21}</td><td>${x.chf!=null?chf(x.chf,0):'–'}</td><td>${x.proTag!=null?nf(x.proTag,2):'–'}</td><td>${x.nur21!=null?nf(x.nur21,2):'–'}</td><td>${x.u!=null?nf(x.u,2):'–'}</td><td>${x.e!=null?nf(x.e,0):'–'}</td><td>${x.p!=null?nf(x.p,0):'–'}</td><td>${x.chfPerKwh!=null?nf(x.chfPerKwh,3):'–'}</td></tr>`).join('')}</tbody></table></div>
     <p class="small muted" style="margin:8px 0 0">* nicht alle vier Quartale abgerechnet – Kosten und Kennzahlen nur über die abgerechneten Quartale.</p>`;
   const fcs=[];[1,2,3,4].forEach(q=>{const f=forecast(now,q);if(f)fcs.push(f)});
 

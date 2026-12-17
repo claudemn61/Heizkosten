@@ -910,12 +910,12 @@ function qCard(x){
   return`<div class="card" data-q="${x.key}">
    <div class="row"><h2 class="grow" style="margin:0">Q${x.q} ${x.y} <span class="muted small">${MON[(x.q-1)*3]}–${MON[(x.q-1)*3+2]}</span></h2>
      <span class="pill ${open&&started?'':'on'}">${open?(started?'offen':'Zukunft'):'abgerechnet'}</span></div>
-   <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+   <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end">
      <label class="f">Elektrizität Kosten (CHF)<input type="text" inputmode="decimal" data-f="cb" value="${rec.cb??''}" placeholder="–"></label>
-     <label class="f">Einnahmen Produktion (CHF)<input type="text" inputmode="decimal" data-f="ci" value="${rec.ci??''}" placeholder="–"></label>
+     <label class="f">Einnahmen PV (CHF)<input type="text" inputmode="decimal" data-f="ci" value="${rec.ci??''}" placeholder="–"></label>
    </div>
    <label class="f">${split?'Summe Stromkosten (CHF) = Kosten − Einnahmen':'Stromkosten, Summe (CHF, Gutschrift negativ)'}<input type="text" inputmode="decimal" data-f="c" value="${rec.c??''}" placeholder="–"${split?' readonly style="opacity:.75"':''}></label>
-   <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+   <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end">
      <label class="f">Verbrauch (kWh)<input type="text" inputmode="decimal" data-f="e" value="${rec.e??''}" placeholder="${x.eFromDays?nf(x.e,0):'–'}"></label>
      <label class="f">PV-Produktion (kWh)<input type="text" inputmode="decimal" data-f="p" value="${rec.p??''}" placeholder="${x.pFromDays?nf(x.p,0):'–'}"></label>
    </div>
@@ -942,7 +942,7 @@ function renderKosten(){
     <dl class="kv">
       <dt>Heiztage / Frostschutztage</dt><dd>${yi.d21} / ${yi.d8}</dd>
       <dt>Elektrizität Kosten (${yi.nB} von 4 Quartalen erfasst)</dt><dd>${chf(yi.cb)}</dd>
-      <dt>Einnahmen Produktion (${yi.nI} von 4 Quartalen erfasst)</dt><dd>${chf(yi.ci)}</dd>
+      <dt>Einnahmen PV (${yi.nI} von 4 Quartalen erfasst)</dt><dd>${chf(yi.ci)}</dd>
       <dt>Summe Stromkosten (${yi.nC} von 4 Quartalen abgerechnet)</dt><dd>${chf(yi.chf)}</dd>
       <dt>Verbrauch</dt><dd>${kwhF(yi.e)}</dd>
       <dt>PV-Produktion</dt><dd>${kwhF(yi.p)}</dd>

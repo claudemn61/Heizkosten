@@ -206,8 +206,9 @@ hr{border:0;border-top:1px solid var(--grid);margin:14px 0}
 (()=>{
 'use strict';
 /* ====================== Konstanten ====================== */
-const VERSION='2.2.1', SCHEMA=1, LS_KEY='hkb.data.v1';
+const VERSION='2.3.0', SCHEMA=1, LS_KEY='hkb.data.v1';
 const CHANGELOG=[
+  {v:'2.3.0',d:'17.12.2026',t:['Kosten: pro Quartal «Elektrizität Kosten» und «Einnahmen Produktion» getrennt erfassen; die Summe (Stromkosten) wird daraus berechnet','Kosten: Jahrestotal zeigt Kosten, Einnahmen und Summe getrennt','CSV-Export mit den neuen Spalten']},
   {v:'2.2.1',d:'01.12.2026',t:['Erfassen/Jahr: Tage ohne Messwert (z. B. gestern, weil MeteoSchweiz verzögert liefert) werden nach dem Klimamittel als «Frostschutz heizt vermutlich» markiert','Wetterdaten werden früher neu geladen, wenn der jüngste Messtag vor gestern liegt']},
   {v:'2.2.0',d:'01.12.2026',t:['Grafik nach Wahl: neue Y-Achse «Grundlast und Heizen (kWh)» (Quartal, Jahr)']},
   {v:'2.1.0',d:'30.11.2026',t:['Analyse: «Grundlast (Modell)» in Durchschnittlicher Verbrauch – Regression Verbrauch ≈ Grundlast × Tage + Faktor × Heizgradtage; Quartalstabelle mit Grundlast und Heizen in kWh']},
@@ -497,7 +498,7 @@ function qInfo(y,q){
   const e=rec.e??(eN?eD:null), p=rec.p??(pN?pD:null);
   const start=key(y,m0,1), end=key(y,m0+2,dim(y,m0+2));
   return{y,q,key:`${y}-Q${q}`,start,end,days,d21,d8,wd21,wd8,wt,wEst,share21,
-    c,cost21:c!=null?c*share21:null,cost8:c!=null?c*(1-share21):null,
+    c,cb:rec.cb??null,ci:rec.ci??null,cost21:c!=null?c*share21:null,cost8:c!=null?c*(1-share21):null,
     u:(c!=null&&wt>0)?c/wt:null,                 // CHF je Heizgradtag
     nur21:(c!=null&&d21>0)?c/d21:null,           // alle Kosten auf Heiztage
     proTag:c!=null?c/days:null,
@@ -510,7 +511,7 @@ function yInfo(y){
   const chfS=sum(cq,x=>x.c), wtC=sum(cq,x=>x.wt), d21C=sum(cq,x=>x.d21);
   const eC=sum(cq.filter(x=>x.e!=null),x=>x.e);
   return{y,qs,days:sum(qs,x=>x.days),d21:sum(qs,x=>x.d21),d8:sum(qs,x=>x.d8),
-    chf:cq.length?chfS:null,nC:cq.length,u:wtC>0&&cq.length?chfS/wtC:null,nur21:d21C>0&&cq.length?chfS/d21C:null,
+    chf:cq.length?chfS:null,nC:cq.length,cb:some('cb'),ci:some('ci'),nB:qs.filter(x=>x.cb!=null).length,nI:qs.filter(x=>x.ci!=null).length,u:wtC>0&&cq.length?chfS/wtC:null,nur21:d21C>0&&cq.length?chfS/d21C:null,
     e:some('e'),p:some('p'),chfPerKwh:eC>0&&cq.length?chfS/eC:null};
 }
 function yearRange(){
@@ -905,11 +906,15 @@ $('#v-analyse').addEventListener('change',e=>{const t=e.target,k=t.dataset.dc;if
 function qCard(x){
   const open=x.c==null, started=x.start<=todayKey();
   const hint=(f,fromDays,dayVal)=>fromDays?`<span class="small muted">aus Tageswerten</span>`:(dayVal!=null&&x[f]!=null&&Math.abs(dayVal-x[f])>0.5?`<span class="small muted">Tageswerte: ${kwhF(dayVal)}</span>`:'');
-  const rec=S.quarters[x.key]||{};
+  const rec=S.quarters[x.key]||{}, split=rec.cb!=null&&rec.ci!=null;
   return`<div class="card" data-q="${x.key}">
    <div class="row"><h2 class="grow" style="margin:0">Q${x.q} ${x.y} <span class="muted small">${MON[(x.q-1)*3]}–${MON[(x.q-1)*3+2]}</span></h2>
      <span class="pill ${open&&started?'':'on'}">${open?(started?'offen':'Zukunft'):'abgerechnet'}</span></div>
-   <label class="f">Stromkosten (CHF, Gutschrift negativ)<input type="text" inputmode="decimal" data-f="c" value="${rec.c??''}" placeholder="–"></label>
+   <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+     <label class="f">Elektrizität Kosten (CHF)<input type="text" inputmode="decimal" data-f="cb" value="${rec.cb??''}" placeholder="–"></label>
+     <label class="f">Einnahmen Produktion (CHF)<input type="text" inputmode="decimal" data-f="ci" value="${rec.ci??''}" placeholder="–"></label>
+   </div>
+   <label class="f">${split?'Summe Stromkosten (CHF) = Kosten − Einnahmen':'Stromkosten, Summe (CHF, Gutschrift negativ)'}<input type="text" inputmode="decimal" data-f="c" value="${rec.c??''}" placeholder="–"${split?' readonly style="opacity:.75"':''}></label>
    <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
      <label class="f">Verbrauch (kWh)<input type="text" inputmode="decimal" data-f="e" value="${rec.e??''}" placeholder="${x.eFromDays?nf(x.e,0):'–'}"></label>
      <label class="f">PV-Produktion (kWh)<input type="text" inputmode="decimal" data-f="p" value="${rec.p??''}" placeholder="${x.pFromDays?nf(x.p,0):'–'}"></label>
@@ -936,7 +941,9 @@ function renderKosten(){
   <div class="card" style="margin-top:14px"><h2>Total ${y}</h2>
     <dl class="kv">
       <dt>Heiztage / Frostschutztage</dt><dd>${yi.d21} / ${yi.d8}</dd>
-      <dt>Stromkosten (${yi.nC} von 4 Quartalen abgerechnet)</dt><dd>${chf(yi.chf)}</dd>
+      <dt>Elektrizität Kosten (${yi.nB} von 4 Quartalen erfasst)</dt><dd>${chf(yi.cb)}</dd>
+      <dt>Einnahmen Produktion (${yi.nI} von 4 Quartalen erfasst)</dt><dd>${chf(yi.ci)}</dd>
+      <dt>Summe Stromkosten (${yi.nC} von 4 Quartalen abgerechnet)</dt><dd>${chf(yi.chf)}</dd>
       <dt>Verbrauch</dt><dd>${kwhF(yi.e)}</dd>
       <dt>PV-Produktion</dt><dd>${kwhF(yi.p)}</dd>
       <dt>CHF je Heizgradtag</dt><dd>${chf(yi.u)}</dd>
@@ -959,6 +966,7 @@ $('#v-kosten').addEventListener('change',e=>{
   if(Number.isNaN(v)){toast('Ungültige Zahl');renderKosten();return}
   const rec={...(S.quarters[qk]||{})};
   if(v==null)delete rec[f];else rec[f]=(f==='c')?v:Math.abs(v);   // Produktion im Portal oft negativ -> positiv speichern
+  if((f==='cb'||f==='ci')&&rec.cb!=null&&rec.ci!=null)rec.c=Math.round((rec.cb-rec.ci)*100)/100;   // Summe = Kosten − Einnahmen
   if(Object.keys(rec).filter(f=>f!=='u').length)S.quarters[qk]=rec;else delete S.quarters[qk];
   save();renderKosten();
 });
@@ -1346,9 +1354,9 @@ async function exportDaysCsv(){
   await deliver(`heiztage_${stamp()}.csv`,'﻿'+lines.join('\r\n'),'text/csv');
 }
 async function exportQuartersCsv(){
-  const lines=['Quartal;Von;Bis;Heiztage;Frostschutztage;Heizgradtage;Stromkosten_CHF;Verbrauch_kWh;PV_kWh;CHF_je_Heizgradtag;CHF_je_Heiztag;CHF_je_kWh'];
+  const lines=['Quartal;Von;Bis;Heiztage;Frostschutztage;Heizgradtage;Elektrizitaet_Kosten_CHF;Einnahmen_Produktion_CHF;Stromkosten_Summe_CHF;Verbrauch_kWh;PV_kWh;CHF_je_Heizgradtag;CHF_je_Heiztag;CHF_je_kWh'];
   yearRange().forEach(y=>[1,2,3,4].forEach(q=>{const x=qInfo(y,q);if(x.c==null&&x.e==null&&x.p==null&&x.d21===0)return;
-    lines.push([`${y}-Q${q}`,fmtDate(x.start),fmtDate(x.end),x.d21,x.d8,x.wt.toFixed(1),x.c??'',x.e??'',x.p??'',x.u?.toFixed(2)??'',x.nur21?.toFixed(2)??'',x.chfPerKwh?.toFixed(4)??''].map(csvCell).join(';'))}));
+    lines.push([`${y}-Q${q}`,fmtDate(x.start),fmtDate(x.end),x.d21,x.d8,x.wt.toFixed(1),x.cb??'',x.ci??'',x.c??'',x.e??'',x.p??'',x.u?.toFixed(2)??'',x.nur21?.toFixed(2)??'',x.chfPerKwh?.toFixed(4)??''].map(csvCell).join(';'))}));
   await deliver(`quartale_${stamp()}.csv`,'﻿'+lines.join('\r\n'),'text/csv');
 }
 

@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 2.3.0 – 17.12.2026
+- Kosten: pro Quartal «Elektrizität Kosten» und «Einnahmen Produktion» getrennt erfassen; die Summe (Stromkosten) wird daraus berechnet (Kosten − Einnahmen)
+- Kosten: Jahrestotal zeigt Kosten, Einnahmen und Summe getrennt
+- CSV-Export mit den neuen Spalten
+
 ## 2.2.1 – 01.12.2026
 - Erfassen/Jahr: Tage ohne Messwert (z. B. gestern, weil MeteoSchweiz verzögert liefert) werden nach dem Klimamittel als «Frostschutz heizt vermutlich» markiert
 - Wetterdaten werden früher neu geladen, wenn der jüngste Messtag vor gestern liegt

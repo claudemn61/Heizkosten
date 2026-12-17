@@ -934,7 +934,8 @@ function qCard(x){
      <dt>Kosten Frostschutztage</dt><dd>${chf(x.cost8)}</dd>
      <dt>CHF je Heizgradtag</dt><dd>${chf(x.u)}</dd>
      <dt>CHF je Heiztag (alles auf Heiztage)</dt><dd>${chf(x.nur21)}</dd>
-     <dt>CHF je Kalendertag</dt><dd>${chf(x.proTag)}</dd>
+     <dt>CHF je Tag, inkl. Einspeisung</dt><dd>${chf(x.proTag)}</dd>
+     ${x.cb!=null?`<dt>CHF je Tag, nur Bezug (ohne Einspeisung)</dt><dd>${chf(x.cb/x.days)}</dd>`:''}
      <dt>CHF je kWh Verbrauch</dt><dd>${x.chfPerKwh!=null?'CHF '+nf(x.chfPerKwh,3):'–'}</dd>
    </dl></div>`;
 }
@@ -953,6 +954,7 @@ function renderKosten(){
       <dt>Summe Stromkosten (${yi.nC} von 4 Quartalen abgerechnet)</dt><dd>${chf(yi.chf)}</dd>
       <dt>Verbrauch</dt><dd>${kwhF(yi.e)}</dd>
       <dt>PV-Produktion</dt><dd>${kwhF(yi.p)}</dd>
+      <dt>CHF je Tag, inkl. Einspeisung</dt><dd>${chf(yi.proTag)}</dd>
       <dt>CHF je Heizgradtag</dt><dd>${chf(yi.u)}</dd>
       <dt>CHF je Heiztag</dt><dd>${chf(yi.nur21)}</dd>
       <dt>CHF je kWh Verbrauch</dt><dd>${yi.chfPerKwh!=null?'CHF '+nf(yi.chfPerKwh,3):'–'}</dd>
